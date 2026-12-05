@@ -19,7 +19,7 @@ const relayIdleTimeout = 5 * time.Minute
 
 // runRelay - слушаем и принимаем клиентов. Хендшейк с линком делает acceptLoop,
 // дальше пира ведёт handleCircuit
-func runRelay(cs noise.CipherSuite, kp noise.DHKey, addr string, allow map[netip.AddrPort]bool) error {
+func runRelay(cs noise.CipherSuite, kp noise.DHKey, addr string, allow map[netip.AddrPort]bool, rt *routingTable) error {
 	ln, err := listenUTLS(addr)
 	if err != nil {
 		return err
@@ -28,7 +28,7 @@ func runRelay(cs noise.CipherSuite, kp noise.DHKey, addr string, allow map[netip
 	fmt.Println("Релей слушает на", addr)
 
 	acceptLoop(ln, cs, kp, func(p peer) {
-		handleCircuit(p, circuitCfg{cs: cs, kp: kp, allow: allow})
+		handleCircuit(p, circuitCfg{cs: cs, kp: kp, allow: allow, dht: rt})
 	})
 	return nil
 }

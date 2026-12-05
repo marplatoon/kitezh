@@ -44,12 +44,17 @@ type circuitPool struct {
 	target    string
 	targetKey []byte
 	size      int
+	via       *relayHop // не nil: цель за NAT, сидит слушателем на этом релее (он же последний хоп цепочки)
 
 	mu    sync.Mutex
 	list  []*pooled
 	avail chan struct{} // закрывает, когда в пуле появилась новая цепочка
 	nextN int
 	wake  chan struct{} // будит maintain, не ждёт тикера
+
+	done     chan struct{} // закрывает shutdown: пул больше ничего не строит
+	stopOnce sync.Once
+	ln       net.Listener // локальный слушатель serveOn, чтобы shutdown мог его закрыть
 }
 
 func newPool(cs noise.CipherSuite, kp noise.DHKey, table []relayHop, hopsN int, target string, targetKey []byte, size int) *circuitPool {
@@ -58,6 +63,7 @@ func newPool(cs noise.CipherSuite, kp noise.DHKey, table []relayHop, hopsN int, 
 		target: target, targetKey: targetKey, size: size,
 		avail: make(chan struct{}),
 		wake:  make(chan struct{}, 1),
+		done:  make(chan struct{}),
 	}
 }
 
@@ -229,11 +235,36 @@ func (p *circuitPool) sweep() {
 }
 
 func (p *circuitPool) buildOne() error {
-	hops, err := pickHops(p.table, p.hopsN, p.target)
+	if p.via != nil {
+		return p.buildVia()
+	}
+	hops, err := pickHops(p.getTable(), p.hopsN, p.target)
 	if err != nil {
 		return err
 	}
 	c, err := buildCircuit(p.cs, p.kp, hops, p.target, p.targetKey)
+	if err != nil {
+		return err
+	}
+	p.add(c)
+	return nil
+}
+
+// buildVia строит цепочку до цели за NAT: hopsN-1 случайных релеев, потом релей-посредник p.via,
+// а от него продление "@" к слушателю с ключом цели. hopsN считает и посредника
+func (p *circuitPool) buildVia() error {
+	var rest []relayHop
+	for _, h := range p.getTable() {
+		if h.addr != p.via.addr {
+			rest = append(rest, h)
+		}
+	}
+	hops, err := pickHops(rest, p.hopsN-1, "")
+	if err != nil {
+		return err
+	}
+	hops = append(hops, *p.via)
+	c, err := buildCircuit(p.cs, p.kp, hops, listenerAddr, p.targetKey)
 	if err != nil {
 		return err
 	}
@@ -247,9 +278,13 @@ func (p *circuitPool) maintain() {
 	tick := time.NewTicker(sweepEvery)
 	defer tick.Stop()
 	fails := 0
+	defer p.killAll("туннель остановлен")
 	for {
+		if p.stopped() {
+			return
+		}
 		p.sweep()
-		for p.need() > 0 {
+		for p.need() > 0 && !p.stopped() {
 			if err := p.buildOne(); err != nil {
 				fails++
 				wait := time.Duration(fails) * 2 * time.Second
@@ -257,7 +292,11 @@ func (p *circuitPool) maintain() {
 					wait = backoffMax
 				}
 				fmt.Println("Цепочку построить не вышло:", err, "- повтор через", wait)
-				time.Sleep(wait)
+				select {
+				case <-time.After(wait):
+				case <-p.done:
+					return
+				}
 				break
 			}
 			fails = 0
@@ -265,6 +304,8 @@ func (p *circuitPool) maintain() {
 		select {
 		case <-tick.C:
 		case <-p.wake:
+		case <-p.done:
+			return
 		}
 	}
 }
@@ -275,13 +316,26 @@ func (p *circuitPool) serve(local string) error {
 	if err != nil {
 		return err
 	}
-	defer ln.Close()
 	fmt.Println("Слушаем локально на", local)
+	return p.serveOn(ln)
+}
 
+// serveOn - то же на уже открытом слушателе (так панель сразу видит, занят ли порт)
+func (p *circuitPool) serveOn(ln net.Listener) error {
+	defer ln.Close()
+	p.mu.Lock()
+	p.ln = ln
+	p.mu.Unlock()
+	if p.stopped() {
+		return errPoolStopped
+	}
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
 			if errors.Is(err, net.ErrClosed) {
+				if p.stopped() {
+					return errPoolStopped
+				}
 				return err
 			}
 			time.Sleep(100 * time.Millisecond)

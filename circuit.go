@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/netip"
 	"sync"
 	"time"
@@ -10,39 +11,46 @@ import (
 	"github.com/flynn/noise"
 )
 
-// команды внутри relay-ячейки (не путать с cmd* линка)
+// Команды внутри relay-ячейки, отдельно от команд линка.
 const (
-	rcExtend    byte = 1 // продлить цепочку: адрес, ключ хопа, msg1
+	rcExtend    byte = 1 // продлить цепочку: адрес, ключ хопа и msg1
 	rcExtended  byte = 2 // ответ на EXTEND: msg2
 	rcData      byte = 3
 	rcError     byte = 4 // текст ошибки
 	rcDrop      byte = 5
-	rcBegin     byte = 6 // открыть поток, адрес не передаём
+	rcBegin     byte = 6 // открыть поток без передачи адреса
 	rcConnected byte = 7
-	rcEnd       byte = 8 // закрыть поток, в данных может быть причина
-	rcSendme    byte = 9 // подтверждение: получатель записал flowAck ячеек потока
+	rcEnd       byte = 8  // закрыть поток, в данных может быть причина
+	rcSendme    byte = 9  // получатель записал flowAck ячеек
+	rcDhtFind   byte = 10 // FIND_NODE: target (32 байта)
+	rcDhtNodes  byte = 11 // ответ на FIND_NODE: список пиров
+	// 12-14 (rcListen, rcListening, rcIncoming) объявлены в listener.go
 )
 
-// circuitCfg - что узлу нужно знать про себя
+// Параметры и обработчики, доступные цепочке.
 type circuitCfg struct {
-	cs      noise.CipherSuite
-	kp      noise.DHKey
-	allow   map[netip.AddrPort]bool
-	onData  func(c *circuit, data []byte) // nil = узел не конечный
-	forward string                        // куда вести потоки, "" = потоки выключены
+	cs        noise.CipherSuite
+	kp        noise.DHKey
+	allow     map[netip.AddrPort]bool
+	onData    func(c *circuit, data []byte) // nil, если узел не конечный
+	forward   string                        // адрес для потоков; пустая строка отключает их
+	dht       *routingTable                 // nil отключает FIND_NODE и ANNOUNCE
+	listeners *listenerRegistry             // nil, если нет слушателей за NAT
 }
 
 type circuit struct {
-	cfg     circuitCfg
-	in      peer
-	hop     *hop
-	out     *peer      // следующий узел, nil пока не продлили
-	mu      sync.Mutex // в in пишут два цикла
-	smu     sync.Mutex // streams
-	streams map[uint16]*flow
+	cfg       circuitCfg
+	in        peer
+	hop       *hop
+	out       *peer      // следующий узел; nil, пока цепочка не продлена
+	mu        sync.Mutex // защищает запись в in
+	smu       sync.Mutex // защищает streams
+	streams   map[uint16]*flow
+	listenKey string // ключ регистрации цепочки в слушателе
+	keep      bool   // линк передан другой цепочке; handleCircuit его не закрывает
 }
 
-// EXTEND: [len addr 1][addr][ключ хопа 32][msg1 хендшейка хопа]
+// Формат EXTEND: [длина адреса][адрес][ключ хопа][первое сообщение хендшейка].
 func buildExtend(addr string, key, msg1 []byte) ([]byte, error) {
 	if len(addr) == 0 || len(addr) > 255 || len(key) != keySize {
 		return nil, errors.New("плохие параметры EXTEND")
@@ -67,20 +75,27 @@ func parseExtend(d []byte) (addr string, key, msg1 []byte, err error) {
 	return string(d[1 : 1+n]), d[1+n : 1+n+keySize], d[1+n+keySize:], nil
 }
 
-// handleCircuit живёт, пока живёт цепочка. Возвращает её, чтобы
-// вызывающий мог узнать, какая именно закрылась (nil - не создалась)
+// Обрабатывает линк до закрытия цепочки и возвращает созданную цепочку.
 func handleCircuit(p peer, cfg circuitCfg) *circuit {
-	defer p.conn.Close()
 	c := &circuit{cfg: cfg, in: p}
+	defer func() {
+		// Не закрываем линк, если его забрала цепочка слушателя.
+		if !c.keep {
+			p.conn.Close()
+		}
+	}()
 	if err := c.create(); err != nil {
-		fmt.Println("Цепочка: не создана:", err)
+		// ANNOUNCE и ACCEPT - разовые запросы; EOF означает, что клиент закрыл линк.
+		if !errors.Is(err, errLinkDone) && !errors.Is(err, io.EOF) {
+			fmt.Println("Цепочка: не создана:", err)
+		}
 		return nil
 	}
 	c.run()
 	return c
 }
 
-// create ждёт первую ячейку линка и получает ключи хопа
+// Обрабатывает первую команду линка: создаёт хоп или выполняет разовый запрос.
 func (c *circuit) create() error {
 	c.in.conn.SetDeadline(time.Now().Add(connectTimeout))
 	defer c.in.conn.SetDeadline(time.Time{})
@@ -105,14 +120,21 @@ func (c *circuit) create() error {
 		}
 		c.hop = h
 		return sendCmd(c.in, cmdCreated, msg2)
+	case cmdAnnounce:
+		c.handleAnnounce(payload)
+		return errLinkDone
+	case cmdAccept:
+		c.handleAccept(payload)
+		return errLinkDone
 	}
 	return fmt.Errorf("ждали CREATE, пришло %d", typ)
 }
 
-// run - цикл "вперёд": снимаем свой слой и решаем, нам это или дальше
+// Читает ячейки от клиента, снимает свой слой и обрабатывает их или передаёт дальше.
 func (c *circuit) run() {
 	defer c.in.conn.Close()
 	defer c.closeAll()
+	defer c.dropListener()
 	defer func() {
 		if c.out != nil {
 			c.out.conn.Close()
@@ -122,7 +144,9 @@ func (c *circuit) run() {
 	for {
 		typ, body, err := recvCmd(c.in)
 		if err != nil {
-			fmt.Println("Цепочка закрыта:", err)
+			if !errors.Is(err, io.EOF) {
+				fmt.Println("Цепочка закрыта:", err)
+			}
 			return
 		}
 		if typ != cmdRelay || len(body) != cellCap {
@@ -170,6 +194,10 @@ func (c *circuit) handle(cmd byte, stream uint16, data []byte) error {
 	case rcSendme:
 		c.streamSendme(stream)
 		return nil
+	case rcDhtFind:
+		return c.dhtFind(data)
+	case rcListen:
+		return c.listen(data)
 	case rcDrop:
 		return nil
 	}
@@ -189,6 +217,11 @@ func (c *circuit) extend(d []byte) error {
 	fail := func(why string, err error) error {
 		fmt.Println("Цепочка: EXTEND к", addr, "не вышел:", why, err)
 		return c.reply(rcError, 0, []byte(why))
+	}
+	// Символ "@" обозначает слушателя за NAT. Ключ передаётся в key, исходящего
+	// подключения нет, поэтому проверка allow здесь не нужна.
+	if addr == listenerAddr {
+		return c.extendToListener(key, msg1, fail)
 	}
 	if c.cfg.allow != nil && !targetAllowed(c.cfg.allow, addr) {
 		return fail("адрес не разрешён", nil)
@@ -222,7 +255,7 @@ func (c *circuit) extend(d []byte) error {
 	return c.reply(rcExtended, 0, msg2)
 }
 
-// pumpBack - цикл "назад": ячейка от следующего узла, навешиваем слой
+// Передаёт ячейки от следующего узла обратно клиенту
 func (c *circuit) pumpBack(out peer) {
 	defer c.in.conn.Close() // оборвёт и цикл "вперёд"
 	for {
@@ -237,8 +270,7 @@ func (c *circuit) pumpBack(out peer) {
 	}
 }
 
-// sendBack: слой и отправка под одним замком, иначе порядок гаммы
-// разойдётся с порядком ячеек на линке
+// Шифрует и отправляет ячейку под одним замком, чтобы сохранить порядок гаммы
 func (c *circuit) sendBack(body []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -246,7 +278,7 @@ func (c *circuit) sendBack(body []byte) error {
 	return sendCmd(c.in, cmdRelay, body)
 }
 
-// reply - ячейка от этого хопа клиенту
+// Отправляет клиенту ячейку, сформированную этим хопом
 func (c *circuit) reply(cmd byte, stream uint16, data []byte) error {
 	b, err := c.hop.build(cmd, stream, data)
 	if err != nil {

@@ -6,13 +6,21 @@ import (
 	"fmt"
 	"log"
 	"net/netip"
+	"os"
 	"strings"
 )
 
 func main() {
-	mode := flag.String("mode", "listen", "listen, dial или relay")
+	// без аргументов - панель управления узлом
+	if len(os.Args) == 1 {
+		runPanel()
+		return
+	}
+
+	mode := flag.String("mode", "listen", "node (единый режим, настройки в -config), либо старые listen, dial, relay")
+	configPath := flag.String("config", "", "только для node: файл конфигурации узла (listen, key, peers, announce, forward, tunnel)")
 	keyPath := flag.String("key", "node.key", "путь к файлу с приватным ключом")
-	relaysFile := flag.String("relays", "", "только для dial: таблица пиров, строка \"ip:порт ключ\" на пира; хопы цепочки выбираются из неё случайно (-hops)")
+	peersFile := flag.String("peers", "", "файл пиров: сверху bootstrap (строки \"ip:порт ключ\", пишешь сам), после строки \"# peers\" нода хранит найденных; для dial хопы цепочки выбираются отсюда случайно (-hops)")
 	addr := flag.String("addr", "", "ip:порт: для listen/relay адрес прослушивания (по умолчанию :9000), для dial адрес назначения")
 	targetKeyHex := flag.String("targetkey", "", "только для dial: публичный ключ цели (hex, строка 'Публичный ключ' у неё в логе); если ключ в хендшейке другой - рвём соединение")
 	allowStr := flag.String("allow", "", "только для relay: список целей через запятую (ip:порт,ip:порт), к которым релей вообще согласен подключаться; без флага релей открытый")
@@ -25,9 +33,25 @@ func main() {
 
 	// режим проверяем ДО загрузки ключа: опечатка не должна создавать файл ключа
 	switch *mode {
-	case "listen", "dial", "relay":
+	case "node", "listen", "dial", "relay":
 	default:
-		fmt.Println("Неправильный режим. Нужно 'listen', 'dial' или 'relay'.")
+		fmt.Println("Неправильный режим. Нужно 'node', 'listen', 'dial' или 'relay'.")
+		return
+	}
+
+	// единый режим: всё остальное берёт из конфига, остальные флаги игнорирует
+	if *mode == "node" {
+		if *configPath == "" {
+			fmt.Println("Режиму node нужен -config")
+			return
+		}
+		if err := runNode(*configPath); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if *configPath != "" {
+		fmt.Println("-config работает только с -mode node")
 		return
 	}
 
@@ -38,23 +62,25 @@ func main() {
 	}
 	shapeProf = prof
 
-	if *mode == "dial" && *relaysFile == "" {
-		fmt.Println("Режиму dial нужен -relays")
+	if *mode == "dial" && *peersFile == "" {
+		fmt.Println("Режиму dial нужен -peers")
 		return
 	}
 
-	if *relaysFile != "" && *mode != "dial" {
-		fmt.Println("-relays работает только с -mode dial")
+	if *peersFile != "" && *mode == "listen" {
+		fmt.Println("-peers не работает с -mode listen")
 		return
 	}
-	var table []relayHop
-	if *relaysFile != "" {
-		h, hErr := parseRelaysFile(*relaysFile)
-		if hErr != nil {
-			fmt.Println("-relays:", hErr)
+	var table, bootstrap []relayHop
+	if *peersFile != "" {
+		b, l, pErr := loadPeers(*peersFile)
+		if pErr != nil {
+			fmt.Println("-peers:", pErr)
 			return
 		}
-		table = h
+		bootstrap = b
+		table = append(append([]relayHop{}, b...), l...)
+		fmt.Printf("Пиры: bootstrap %d, найденных %d\n", len(b), len(l))
 	}
 
 	if *allowStr != "" && *mode != "relay" {
@@ -121,7 +147,7 @@ func main() {
 		}
 		h, pErr := pickHops(table, *hopsN, *addr)
 		if pErr != nil {
-			fmt.Println("-relays:", pErr)
+			fmt.Println("-peers:", pErr)
 			return
 		}
 		hops = h
@@ -151,7 +177,14 @@ func main() {
 	case "dial":
 		err = runClient(cs, staticKeypair, in, hops, table, *hopsN, *poolN, *addr, targetKey, *localAddr)
 	case "relay":
-		err = runRelay(cs, staticKeypair, *addr, allow)
+		rt := newRoutingTable(idFromKey(staticKeypair.Public))
+		for _, h := range table {
+			rt.update(dhtPeer{id: idFromKey(h.key), addr: h.addr, key: h.key})
+		}
+		if *peersFile != "" {
+			go savePeersLoop(*peersFile, rt, bootstrap)
+		}
+		err = runRelay(cs, staticKeypair, *addr, allow, rt)
 	}
 
 	if err != nil {

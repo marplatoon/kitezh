@@ -17,6 +17,11 @@ func main() {
 		return
 	}
 
+	if os.Args[1] == "reseed" {
+		runReseedCmd(os.Args[2:])
+		return
+	}
+
 	mode := flag.String("mode", "listen", "node (единый режим, настройки в -config), либо старые listen, dial, relay")
 	configPath := flag.String("config", "", "только для node: файл конфигурации узла (listen, key, peers, announce, forward, tunnel)")
 	keyPath := flag.String("key", "node.key", "путь к файлу с приватным ключом")

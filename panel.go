@@ -801,6 +801,9 @@ func (p *panel) cardInfo() {
 	default:
 		p.say("Узел себя не публикует (нет announce). Чтобы тебя нашли, настрой «Режим узла».")
 	}
+	if sk, err := loadService(filepath.Join(filepath.Dir(p.abs), "service.key")); err == nil {
+		p.say("Адрес скрытого сервиса: %s", hsAddress(sk.edPub))
+	}
 }
 
 func (p *panel) logMenu() {

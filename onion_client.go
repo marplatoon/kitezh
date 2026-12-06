@@ -23,6 +23,8 @@ type clientCircuit struct {
 	smu     sync.Mutex // streams
 	streams map[uint16]*clientStream
 	nextID  uint16
+
+	beginData []byte // что класть в BEGIN: у скрытого сервиса сюда идёт порт (2 байта)
 }
 
 // sendTo шлёт ячейку хопу k: слои накладываем от k до первого

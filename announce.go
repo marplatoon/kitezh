@@ -167,12 +167,14 @@ func announceTo(cs noise.CipherSuite, kp noise.DHKey, p relayHop, addr string) e
 }
 
 // Отправляет анонс bootstrap-узлам и ближайшим к нашему ID пирам.
-// Если адрес announce не задан, нода себя не публикует.
+// Если адрес announce не задан (или при announce auto узел пока не виден из интернета),
+// нода себя не публикует.
 func (n *node) announceAll() {
-	if n.cfg.announce == "" {
+	self := n.announceAddr()
+	if self == "" {
 		return
 	}
-	seen := map[string]bool{n.cfg.announce: true}
+	seen := map[string]bool{self: true}
 	var targets []relayHop
 	add := func(h relayHop) {
 		if !seen[h.addr] {
@@ -191,7 +193,7 @@ func (n *node) announceAll() {
 		return
 	}
 	for _, h := range targets {
-		if err := announceTo(n.cs, n.kp, h, n.cfg.announce); err != nil {
+		if err := announceTo(n.cs, n.kp, h, self); err != nil {
 			fmt.Println("Анонс у", h.addr, "не прошёл:", err)
 			continue
 		}

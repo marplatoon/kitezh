@@ -2,14 +2,16 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/flynn/noise"
 )
 
-// node - единый режим: один процесс и слушает (релей/сервис за ним), и ищет пиров,
-// и держит исходящие туннели, и, если за NAT, сидит слушателем на релее.
-// Что из этого включено, решает конфиг
+// node - единый режим: один процесс и слушает (релей), и ищет пиров, и держит исходящие
+// туннели, и публикует скрытые сервисы. Что из этого включено, решает конфиг
+
 type node struct {
 	cs        noise.CipherSuite
 	kp        noise.DHKey
@@ -23,6 +25,14 @@ type node struct {
 	bmu     sync.Mutex // замок для bootstrap
 	tmu     sync.Mutex // замок для tunnels
 	tunnels []*tunnelRun
+
+	started time.Time // когда узел запущен
+	kick    chan struct{} // будит discover: пора искать пиров прямо сейчас
+	reach   reachInfo     // видно ли узел из интернета (заполняет reachLoop)
+
+	svcDir string                // каталог с файлами ключей адресов (рядом с node.conf)
+	hsMu   sync.Mutex            // замок для hsvcs
+	hsvcs  map[string]*hsService // движки адресов: имя файла ключа -> движок
 }
 
 // runNode - запуск из командной строки (-mode node): стартуем и живём, пока не остановят
@@ -53,9 +63,9 @@ func startNode(confPath string) (*node, error) {
 	fmt.Println("Kitezh узел запущен, режим: node")
 	fmt.Printf("Публичный ключ: %x\n", kp.Public)
 
-	n := &node{cs: cs, kp: kp, cfg: cfg, self: idFromKey(kp.Public), misses: map[nodeID]int{}}
+	n := &node{cs: cs, kp: kp, cfg: cfg, self: idFromKey(kp.Public), misses: map[nodeID]int{}, started: time.Now(), kick: make(chan struct{}, 1)}
 	n.rt = newRoutingTable(n.self)
-	n.cc = circuitCfg{cs: cs, kp: kp, allow: cfg.allow, forward: cfg.forward, dht: n.rt}
+	n.cc = circuitCfg{cs: cs, kp: kp, allow: cfg.allow, dht: n.rt, hs: newHsStore(), rend: newRendRegistry()}
 
 	if cfg.peers != "" {
 		boot, learned, err := loadPeers(cfg.peers)
@@ -72,35 +82,34 @@ func startNode(confPath string) (*node, error) {
 		fmt.Println("Внимание: peers не задан, искать пиров не от чего")
 	}
 
-	if cfg.listen != "" {
-		ln, err := listenUTLS(cfg.listen)
+	if cfg.noTransit {
+		if cfg.listen != "" {
+			fmt.Println("transit off: порт для приёма", cfg.listen, "игнорируется, узел не принимает чужой трафик")
+		} else {
+			fmt.Println("transit off: узел не принимает чужой трафик (свои туннели работают)")
+		}
+	}
+	if addr := cfg.listenAddr(); addr != "" {
+		ln, err := listenUTLS(addr)
 		if err != nil {
 			return nil, err
 		}
-		fmt.Println("Узел слушает на", cfg.listen)
+		fmt.Println("Узел слушает на", addr)
 		if cfg.announce == "" {
 			fmt.Println("announce не задан: узел принимает подключения, но себя не публикует")
 		}
-		// публичный узел умеет держать слушателей за NAT
-		n.cc.listeners = newListenerRegistry()
 		cc := n.cc
 		go acceptLoop(ln, cs, kp, func(p peer) { handleCircuit(p, cc) })
 	}
 
-	if cfg.via != "" {
-		r, ok := n.findPeer(cfg.via)
-		if !ok {
-			return nil, fmt.Errorf("via: релея %s нет в peers, нужны его адрес и ключ", cfg.via)
-		}
-		fmt.Println("Узел за NAT: сажусь слушателем на релей", r.addr)
-		go n.holdListener(r)
-	}
-
 	done := make(chan struct{})
 	go n.discover(done)
+	go n.reachLoop(done)
 
 	// туннели не ждут первого обхода DHT: пул сам повторяет попытки, а таблицу ему обновляет refreshTable
 	n.startTunnels()
+	n.svcDir = filepath.Dir(confPath)
+	n.setServices(cfg.services)
 	return n, nil
 }
 

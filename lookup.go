@@ -13,6 +13,8 @@ const (
 	lookupRounds  = 4 // сколько кругов максимум за один поиск
 	missesToDrop  = 3 // столько неудач подряд, и пира выкидываем из таблицы
 	discoverEvery = 10 * time.Minute
+	discoverQuick = time.Minute // период поиска, пока в таблице меньше discoverFew пиров
+	discoverFew   = 8
 )
 
 // есть ли пир в таблице. Свой ID считаем "уже есть", себя в таблицу не кладём
@@ -193,7 +195,16 @@ func (n *node) discover(done chan<- struct{}) {
 	close(done)
 
 	for {
-		time.Sleep(discoverEvery)
+		// пока пиров мало, ищем чаще; новый стартовый пир будит поиск сразу
+		wait := discoverEvery
+		if len(n.rt.all()) < discoverFew {
+			wait = discoverQuick
+		}
+		select {
+		case <-time.After(wait):
+		case <-n.kick:
+		}
+		n.lookup(n.self)
 		n.lookup(randomID())
 		n.persist()
 		if time.Since(last) >= announceEvery {

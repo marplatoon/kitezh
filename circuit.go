@@ -24,7 +24,7 @@ const (
 	rcSendme    byte = 9  // получатель записал flowAck ячеек
 	rcDhtFind   byte = 10 // FIND_NODE: target (32 байта)
 	rcDhtNodes  byte = 11 // ответ на FIND_NODE: список пиров
-	// 12-14 (rcListen, rcListening, rcIncoming) объявлены в listener.go
+	// 12-14 свободны (раньше были слушатели за NAT); 15-24 - скрытые сервисы, см. hsstore.go/hsrend.go
 )
 
 // Параметры и обработчики, доступные цепочке.
@@ -33,9 +33,10 @@ type circuitCfg struct {
 	kp        noise.DHKey
 	allow     map[netip.AddrPort]bool
 	onData    func(c *circuit, data []byte) // nil, если узел не конечный
-	forward   string                        // адрес для потоков; пустая строка отключает их
+	forward   string                        // адрес для потоков (только старый режим -mode listen -forward); пустая строка отключает их
 	dht       *routingTable                 // nil отключает FIND_NODE и ANNOUNCE
-	listeners *listenerRegistry             // nil, если нет слушателей за NAT
+	hs        *hsStore                      // nil отключает хранение дескрипторов скрытых сервисов
+	rend      *rendRegistry                 // nil отключает роль точки входа скрытых сервисов
 }
 
 type circuit struct {
@@ -46,8 +47,12 @@ type circuit struct {
 	mu        sync.Mutex // защищает запись в in
 	smu       sync.Mutex // защищает streams
 	streams   map[uint16]*flow
-	listenKey string // ключ регистрации цепочки в слушателе
-	keep      bool   // линк передан другой цепочке; handleCircuit его не закрывает
+
+	rendToken string                      // метка сервиса, зарегистрированная на этой цепочке
+	spmu      sync.Mutex                  // защищает splice
+	splice    *circuit                    // вторая половина встречи: ячейки не для нас льём туда
+	sink      func(body []byte) error     // не nil: ответы идут не в линк, а сюда (сервис за сквозным слоем)
+	resolve   func(port uint16) string    // не nil: порт потока -> локальный адрес сервиса
 }
 
 // Формат EXTEND: [длина адреса][адрес][ключ хопа][первое сообщение хендшейка].
@@ -78,14 +83,9 @@ func parseExtend(d []byte) (addr string, key, msg1 []byte, err error) {
 // Обрабатывает линк до закрытия цепочки и возвращает созданную цепочку.
 func handleCircuit(p peer, cfg circuitCfg) *circuit {
 	c := &circuit{cfg: cfg, in: p}
-	defer func() {
-		// Не закрываем линк, если его забрала цепочка слушателя.
-		if !c.keep {
-			p.conn.Close()
-		}
-	}()
+	defer p.conn.Close()
 	if err := c.create(); err != nil {
-		// ANNOUNCE и ACCEPT - разовые запросы; EOF означает, что клиент закрыл линк.
+		// ANNOUNCE и PROBE - разовые запросы; EOF означает, что клиент закрыл линк.
 		if !errors.Is(err, errLinkDone) && !errors.Is(err, io.EOF) {
 			fmt.Println("Цепочка: не создана:", err)
 		}
@@ -123,8 +123,8 @@ func (c *circuit) create() error {
 	case cmdAnnounce:
 		c.handleAnnounce(payload)
 		return errLinkDone
-	case cmdAccept:
-		c.handleAccept(payload)
+	case cmdProbe:
+		c.handleProbe(payload)
 		return errLinkDone
 	}
 	return fmt.Errorf("ждали CREATE, пришло %d", typ)
@@ -134,7 +134,8 @@ func (c *circuit) create() error {
 func (c *circuit) run() {
 	defer c.in.conn.Close()
 	defer c.closeAll()
-	defer c.dropListener()
+	defer c.dropRend()
+	defer c.closeSplice()
 	defer func() {
 		if c.out != nil {
 			c.out.conn.Close()
@@ -161,6 +162,12 @@ func (c *circuit) run() {
 				fmt.Println("Цепочка:", err)
 				return
 			}
+		case c.getSplice() != nil:
+			sp := c.getSplice()
+			if err := sp.sendBack(body); err != nil {
+				return
+			}
+			sp.touch() // вторая половина встречи тоже жива, пока идут ячейки
 		case c.out != nil:
 			if err := sendCmd(*c.out, cmdRelay, body); err != nil {
 				return
@@ -187,7 +194,7 @@ func (c *circuit) handle(cmd byte, stream uint16, data []byte) error {
 		c.cfg.onData(c, data)
 		return nil
 	case rcBegin:
-		return c.beginStream(stream)
+		return c.beginStream(stream, data)
 	case rcEnd:
 		c.endStream(stream)
 		return nil
@@ -196,8 +203,16 @@ func (c *circuit) handle(cmd byte, stream uint16, data []byte) error {
 		return nil
 	case rcDhtFind:
 		return c.dhtFind(data)
-	case rcListen:
-		return c.listen(data)
+	case rcRendRegister:
+		return c.rendRegister(data)
+	case rcRendJoin:
+		return c.rendJoin(data)
+	case rcRendAccept:
+		return c.rendAccept(data)
+	case rcHsPut:
+		return c.hsPut(data)
+	case rcHsGet:
+		return c.hsGet(data)
 	case rcDrop:
 		return nil
 	}
@@ -217,11 +232,6 @@ func (c *circuit) extend(d []byte) error {
 	fail := func(why string, err error) error {
 		fmt.Println("Цепочка: EXTEND к", addr, "не вышел:", why, err)
 		return c.reply(rcError, 0, []byte(why))
-	}
-	// Символ "@" обозначает слушателя за NAT. Ключ передаётся в key, исходящего
-	// подключения нет, поэтому проверка allow здесь не нужна.
-	if addr == listenerAddr {
-		return c.extendToListener(key, msg1, fail)
 	}
 	if c.cfg.allow != nil && !targetAllowed(c.cfg.allow, addr) {
 		return fail("адрес не разрешён", nil)
@@ -275,6 +285,9 @@ func (c *circuit) sendBack(body []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.hop.back.XORKeyStream(body, body)
+	if c.sink != nil {
+		return c.sink(body)
+	}
 	return sendCmd(c.in, cmdRelay, body)
 }
 

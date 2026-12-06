@@ -62,7 +62,7 @@ func listenUTLS(addr string) (net.Listener, error) {
 		Certificates: []tls.Certificate{cert},
 		MinVersion:   tls.VersionTLS13,
 	}
-	ln, err := tls.Listen("tcp", addr, cfg)
+	ln, err := listenRetry(func() (net.Listener, error) { return tls.Listen("tcp", addr, cfg) })
 	if err != nil {
 		return nil, err
 	}

@@ -15,9 +15,21 @@ func (c *circuit) getFlow(id uint16) *flow {
 	return c.streams[id]
 }
 
-// beginStream: клиент просит поток. Адрес он не задаёт, цель берём из -forward
-func (c *circuit) beginStream(id uint16) error {
-	if c.cfg.forward == "" {
+// beginStream: клиент просит поток. Адрес он не задаёт, цель берём из -forward.
+// У скрытого сервиса (c.resolve) цель выбирает порт: два байта в данных BEGIN,
+// они идут внутри сквозного шифрования и точкам входа не видны
+func (c *circuit) beginStream(id uint16, data []byte) error {
+	forward := c.cfg.forward
+	if c.resolve != nil {
+		forward = ""
+		if len(data) == 2 {
+			forward = c.resolve(uint16(data[0])<<8 | uint16(data[1]))
+		}
+		if forward == "" {
+			return c.reply(rcEnd, id, []byte("на этом адресе нет такого порта"))
+		}
+	}
+	if forward == "" {
 		return c.reply(rcEnd, id, []byte("потоки выключены"))
 	}
 	if id == 0 {
@@ -34,7 +46,7 @@ func (c *circuit) beginStream(id uint16) error {
 		return c.reply(rcEnd, id, []byte("слишком много потоков"))
 	}
 	// dial стоит в цикле цепочки, для локального адреса это мгновенно
-	conn, err := net.DialTimeout("tcp", c.cfg.forward, connectTimeout)
+	conn, err := net.DialTimeout("tcp", forward, connectTimeout)
 	if err != nil {
 		fmt.Println("Поток", id, "не открылся:", err)
 		return c.reply(rcEnd, id, []byte("не удалось подключиться"))

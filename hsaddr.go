@@ -27,6 +27,8 @@ const (
 	hsSigTag      = "kitezh hs descriptor v1"
 	hsXKeyTag     = "kitezh hs x25519 v1"
 
+	tokenSize     = 16 // метка точки входа и одноразовые токены встречи
+
 	hsDescVersion = 1
 	hsMaxPoints   = 5
 	hsMaxDesc     = 900 // потолок: дескриптор влезает в одну relay-ячейку (relCap=994)

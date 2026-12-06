@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Kitezh</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+[hidden]{display:none!important}
+body{font:16px/1.45 arial,helvetica,sans-serif;margin:0;padding:8px 12px 38px;background:#ffffee;color:#800000}
+a{color:#800000;text-decoration:none}
+a:hover{color:#dd0000}
+.boards{font-size:14px;color:#800000;padding:3px 0 8px}
+.boards a{padding:0 3px}
+.boards a.active{font-weight:bold;color:#dd0000;text-decoration:underline}
+.boardTitle{text-align:center;font:bold 32px tahoma,arial,sans-serif;letter-spacing:-1px;color:#af0a0f;margin:12px 0 0}
+.boardSub{text-align:center;font-size:14px;color:#800000;margin:0 0 10px}
+hr{border:0;border-top:1px solid #d9bfb7;margin:10px 0}
+.banner{background:#f0e0d6;color:#800000;border:1px solid #d9bfb7;padding:8px 12px;text-align:center;margin:8px auto;max-width:1100px}
+.banner.warn{background:#fff3b0;color:#800000;border-color:#c9a400}
+.banner button{margin-left:12px}
+.banner.bad{background:#ffd9d0;color:#af0a0f;border-color:#af0a0f}
+main{max-width:1100px;margin:0 auto}
+h2{font:bold 22px tahoma,arial,sans-serif;color:#af0a0f;margin:8px 0 10px;text-align:center}
+h3{font-size:16px;margin:18px 0 5px;color:#af0a0f}
+section{margin-bottom:18px}
+.post{background:#f0e0d6;border:1px solid #d9bfb7;border-left:0;border-top:0;padding:5px 10px;margin:8px 0;display:block}
+.ph{font-size:15px;margin-bottom:4px}
+.subj{color:#cc1105;font-weight:bold}
+.nm{color:#117743;font-weight:bold}
+.pb{color:#800000}
+.gt{color:#789922}
+dl{display:grid;grid-template-columns:240px 1fr;gap:4px 15px;margin:8px 0}
+dt{color:#800000;font-weight:bold}
+dd{margin:0;word-break:break-all;color:#000}
+code{font:15px "Courier New",Consolas,monospace;color:#000}
+pre{background:#fffff8;color:#000;border:1px solid #d9bfb7;padding:10px;height:650px;overflow:auto;font:15px/1.4 "Courier New",Consolas,monospace;margin:0;white-space:pre-wrap}
+.err{color:#af0a0f;font-weight:bold}
+.ok{color:#117743;font-weight:bold}
+.hint{color:#789922;font-size:15px}
+table{border-collapse:collapse;width:100%;margin:8px 0;background:#f0e0d6}
+th,td{text-align:left;padding:4px 9px;border:1px solid #d9bfb7;font-size:15px;word-break:break-all;vertical-align:top;color:#000}
+th{color:#800000;background:#ead6c8;font-weight:bold}
+button{font:15px arial,helvetica,sans-serif;padding:1px 11px;border:1px solid #800000;background:#fff6ee;color:#800000;cursor:pointer}
+button:hover{background:#ffe0d0}
+button:disabled{opacity:.5;cursor:default}
+button.danger{border-color:#af0a0f;color:#af0a0f}
+input[type=text],select,textarea{font:15px "Courier New",Consolas,monospace;padding:4px 6px;border:1px solid #800000;width:100%;box-sizing:border-box;background:#fffff8;color:#000}
+textarea{height:100px;resize:vertical}
+.bar{display:flex;gap:10px;margin-top:10px;align-items:center;flex-wrap:wrap}
+.bar input[type=text]{flex:1;min-width:225px}
+.msg{min-height:1.4em;margin-top:8px}
+.field{margin:11px 0}
+.field label{display:block;font-weight:bold;margin-bottom:3px;color:#800000}
+.footer{text-align:center;font-size:14px;color:#800000;margin-top:23px}
+</style>
+</head>
+<body>
+<div class="boards" id="nav">[ <a href="#overview" data-sec="overview">Консоль</a> / <a href="#services" data-sec="services">Серверные туннели</a> / <a href="#tunnels" data-sec="tunnels">Клиентские туннели</a> / <a href="#peers" data-sec="peers">NetDB</a> / <a href="#log" data-sec="log">Журнал</a> / <a href="#settings" data-sec="settings">Настройки</a> ]</div>
+<div class="boardTitle">Kitezh</div>
+<div class="boardSub">анонимная оверлейная сеть</div>
+<hr>
+<div id="banner" class="banner" hidden></div>
+<main>
+
+<section id="sec-overview" hidden>
+<h2>Консоль</h2>
+<div id="err" class="err"></div>
+<div id="myAddr" class="post"></div>
+<div id="netPost" class="post" hidden>
+<div class="ph"><span class="subj">Сеть узла</span> <span class="nm">Router</span></div>
+<div id="netText" class="pb"></div>
+</div>
+<div class="post">
+<div class="ph"><span class="subj">Transit</span> <span class="nm">Router</span></div>
+<div id="transitText" class="pb"></div>
+<div class="bar"><button id="transitBtn">Выключить transit</button></div>
+<div id="transitMsg" class="msg"></div>
+<div class="hint">&gt;transit значит, что через твой узел могут ходить чужие цепочки. Выключишь: узел не слушает порт и не публикуется, а твои серверные и клиентские туннели работают как раньше. Применится после перезапуска узла.</div>
+</div>
+<div class="post">
+<div class="ph"><span class="subj">Состояние узла</span> <span class="nm">Router</span></div>
+<dl id="info"></dl>
+<div id="reachHint" class="hint" hidden></div>
+<div class="bar"><button id="checkReach">Проверить достижимость сейчас</button></div>
+<div id="reachMsg" class="msg"></div>
+</div>
+<div id="peerHint" class="err" hidden>&gt;пиров пока нет. Вставь стартовых пиров во вкладке «NetDB».</div>
+</section>
+
+<section id="sec-services" hidden>
+<h2>Серверные туннели</h2>
+<p class="hint">&gt;серверный туннель открывает твой сайт или программу по адресу в сети Kitezh. Новый туннель по умолчанию получает свой адрес (b32), у каждого адреса свои длина и количество точек входа. Несколько портов можно повесить на один адрес.</p>
+<table id="services"></table>
+<h3>Новый серверный туннель</h3>
+<div class="field"><label>Адрес (b32)</label><select id="svKey"><option value="">Новый адрес</option></select>
+<div class="hint">&gt;«Новый адрес» создаёт отдельный адрес. Выбери существующий, чтобы повесить ещё один порт на него: на одном адресе можно держать несколько портов. Длина и точки входа тогда общие у адреса, их меняют в таблице.</div></div>
+<div class="field"><label>Локальный порт или адрес</label><input type="text" id="svLocal" placeholder="8000 или 192.168.1.5:8000">
+<div class="hint">&gt;куда вести соединения: порт программы на этом компьютере (например 8000) или ip:порт другой машины.</div></div>
+<div class="field"><label>Порт на адресе</label><input type="text" id="svPort" placeholder="пусто = 80">
+<div class="hint">&gt;порт, который увидят клиенты после адреса. Если не знаешь, оставь пустым: будет 80.</div></div>
+<div class="field"><label>Название (необязательно)</label><input type="text" id="svName" placeholder="например, сайт"></div>
+<div class="field"><label>Длина туннеля (length)</label><input type="text" id="svHops" value="2" style="width:62px">
+<div class="hint">&gt;сколько узлов стоит между твоим компьютером и сетью, от 1 до 6. 2 обычно. Больше скрытнее, но медленнее. 1 быстро, но первый узел увидит твой IP.</div></div>
+<div class="field"><label>Точек входа (quantity)</label><input type="text" id="svPoints" value="3" style="width:62px">
+<div class="hint">&gt;через сколько узлов к тебе смогут приходить клиенты, от 1 до 5. Больше надёжнее: если один узел пропал, остальные работают.</div></div>
+<div class="bar"><button id="addService">Создать</button></div>
+<div id="svcMsg" class="msg"></div>
+<p class="hint">&gt;у каждого серверного туннеля свой секретный файл адреса (<code>service-2.key</code>, <code>service-3.key</code> и так далее) рядом с <code>node.conf</code>. Потеряешь файл, потеряешь адрес навсегда: сделай копию. Удаление туннеля файл не трогает: вернуть адрес можно строкой <code>service</code> с тем же <code>key=</code> в <code>node.conf</code>.</p>
+</section>
+
+<section id="sec-tunnels" hidden>
+<h2>Клиентские туннели</h2>
+<p class="hint">&gt;клиентский туннель открывает на твоём компьютере локальный порт: всё, что на него придёт, уйдёт на сервис по адресу в сети Kitezh.</p>
+<table id="tunnels"></table>
+<h3>Новый клиентский туннель</h3>
+<div class="field"><label>Адрес</label><input type="text" id="tAddr" placeholder="xxxxxxxx.b32.kitezh:80">
+<div class="hint">&gt;адрес ты получаешь от владельца сервиса. Порт после двоеточия можно не писать: тогда будет 80.</div></div>
+<div class="field"><label>Локальный порт</label><input type="text" id="tLocal" placeholder="пусто = свободный, начиная с 1080"></div>
+<div class="field"><label>Длина туннеля (length)</label><input type="text" id="tHops" value="2" style="width:62px">
+<div class="hint">&gt;сколько узлов между тобой и сервисом, от 1 до 6. 2 обычно. Больше скрытнее, но медленнее.</div></div>
+<div class="field"><label>Количество туннелей (quantity)</label><input type="text" id="tPool" value="3" style="width:62px">
+<div class="hint">&gt;сколько готовых цепочек держать про запас, от 1 до 10. Больше: соединения открываются быстрее, но сети достаётся больше нагрузки.</div></div>
+<div class="bar"><button id="addTunnel">Добавить туннель</button></div>
+<div id="tMsg" class="msg"></div>
+</section>
+
+<section id="sec-peers" hidden>
+<h2>NetDB</h2>
+<table id="peers"></table>
+<h3>Стартовые пиры</h3>
+<div class="field"><textarea id="card" placeholder="по одному на строку: ip:порт ключ&#10;можно вставить сразу много строк из public-peers.txt"></textarea></div>
+<div class="bar">
+<button id="addPeer">Добавить</button>
+<button id="checkPeers">Проверить доступность</button>
+</div>
+<div id="peerMsg" class="msg"></div>
+<p class="hint">&gt;стартовые пиры нужны, чтобы узел нашёл остальную сеть. Список публичных узлов лежит в репозитории, файл <code>public-peers.txt</code>. Пустые строки и комментарии с # пропускаются, каждая строка проверяется отдельно. Убрать можно только стартовых, найденных узел ведёт сам. Проверка смотрит лишь, отвечает ли адрес.</p>
+</section>
+
+<section id="sec-log" hidden>
+<h2>Журнал</h2>
+<pre id="log"></pre>
+</section>
+
+<section id="sec-settings" hidden>
+<h2>Настройки (Configuration)</h2>
+<p class="hint">&gt;<b>узел настраивается сам.</b> Обычно здесь ничего менять не нужно: адреса создаются во вкладке «Серверные туннели», клиентские туннели во вкладке «Клиентские туннели».</p>
+<p class="hint">&gt;изменения сохраняются в <code>node.conf</code> и применяются после перезапуска узла.</p>
+<div class="field"><label>Transit (чужой трафик через твой узел)</label>
+<select id="sTransit">
+<option value="on">Включён: принимать чужой трафик, если задан порт для приёма</option>
+<option value="off">Выключен: не слушать порт и не помогать сети</option>
+</select>
+<div class="hint">&gt;при «Выключен» порт для приёма игнорируется, узел не публикуется и не бывает узлом чужих цепочек. Свои туннели работают в обоих случаях.</div></div>
+<div class="field"><label>Порт для приёма</label><input type="text" id="sListen" placeholder="пусто: не принимать входящие, например 9000">
+<div class="hint">&gt;нужен только тем, у кого открыт порт из интернета и кто хочет помогать сети (floodfill).</div></div>
+<div class="field"><label>Публикация узла в сети</label>
+<select id="sAnnMode">
+<option value="auto">Сам: проверить достижимость и опубликоваться, если порт открыт</option>
+<option value="manual">Вручную: я укажу внешний адрес</option>
+<option value="none">Не публиковать</option>
+</select>
+<div id="annManual" hidden style="margin-top:5px"><input type="text" id="sAnnounce" placeholder="внешний ip:порт"></div>
+<div class="hint">&gt;вариант «Сам» работает, только если задан порт для приёма. Без него узел себя не публикует и ничего не ломается.</div></div>
+<div class="field"><label>Длина серверного туннеля по умолчанию (length)</label><input type="text" id="sSvcHops" placeholder="2" style="width:62px">
+<div class="hint">&gt;сколько узлов стоит между твоим компьютером и сетью у нового серверного туннеля, от 1 до 6. 2 обычно. У каждого туннеля можно задать свою во вкладке «Серверные туннели»; здесь только значение для новых.</div></div>
+<div class="field"><label>Куда можно ходить через этот узел (allow)</label><input type="text" id="sAllow" placeholder="ip:порт,ip:порт; пусто: без ограничений">
+<div class="hint">&gt;нужен только на публичном узле: через него смогут ходить только на эти адреса. Если не знаешь, оставь пустым.</div></div>
+<div class="field"><label>Форма TLS-записей (shape)</label><input type="text" id="sShape" placeholder="пусто: встроенная, off: выключить, иначе путь к файлу">
+<div class="hint">&gt;как соединения узла выглядят со стороны. Если не знаешь, оставь пустым: будет встроенная форма.</div></div>
+<div class="field"><label>Адрес веб-консоли</label><input type="text" id="sWeb" placeholder="127.0.0.1:7575 или off">
+<div class="hint">&gt;только этот компьютер. Значение off выключит консоль: открыть её снова можно будет только правкой <code>node.conf</code>.</div></div>
+<div class="bar"><button id="saveSettings">Сохранить</button></div>
+<div id="sMsg" class="msg"></div>
+<h3>Router Info (визитка узла)</h3>
+<div id="cardBox" class="post"></div>
+<h3>Управление узлом</h3>
+<div class="bar"><button id="restartNode">Перезапустить узел</button><button id="quit" class="danger">Выключить узел</button></div>
+<div class="hint">&gt;«Перезапустить» останавливает узел и сразу запускает снова: туннели на минуту отключатся, страница обновится сама. Нужно, чтобы применились сохранённые настройки. «Выключить» останавливает узел совсем: запустить снова можно только программой.</div>
+</section>
+
+</main>
+<div class="footer">Kitezh: узел работает только на этом компьютере</div>
+<script>
+var TOKEN = "{{TOKEN}}";
+var SECS = ["overview", "services", "tunnels", "peers", "log", "settings"];
+var dead = false;
+var transitOn = true;
+var peerList = [];
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c];
+  });
+}
+function el(id) { return document.getElementById(id); }
+function val(id) { return el(id).value.trim(); }
+
+function getJSON(url) {
+  return fetch(url, {cache: "no-store"}).then(function (r) {
+    if (!r.ok) { throw new Error("HTTP " + r.status); }
+    return r.json();
+  });
+}
+
+function postJSON(url, body) {
+  return fetch(url, {
+    method: "POST",
+    headers: {"Content-Type": "application/json", "X-Kitezh-Token": TOKEN},
+    body: JSON.stringify(body)
+  }).then(function (r) {
+    return r.json().then(function (d) {
+      if (!r.ok) { throw new Error(d.error || ("HTTP " + r.status)); }
+      return d;
+    }, function () {
+      if (!r.ok) { throw new Error("HTTP " + r.status); }
+      return {};
+    });
+  });
+}
+
+function say(id, text, bad) {
+  var e = el(id);
+  e.textContent = text;
+  e.className = "msg " + (bad ? "err" : "ok");
+}
+
+function fmtBytes(n) {
+  var u = ["Б", "КБ", "МБ", "ГБ", "ТБ"], i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return (i === 0 ? String(Math.round(n)) : n.toFixed(1)) + " " + u[i];
+}
+
+function fmtDur(s) {
+  if (s < 60) { return s + " с"; }
+  if (s < 3600) { return Math.floor(s / 60) + " мин"; }
+  if (s < 86400) { return Math.floor(s / 3600) + " ч " + Math.floor((s % 3600) / 60) + " мин"; }
+  return Math.floor(s / 86400) + " д " + Math.floor((s % 86400) / 3600) + " ч";
+}
+
+function ago(sec) {
+  if (!sec) { return "—"; }
+  var d = Math.max(0, Math.floor(Date.now() / 1000) - sec);
+  if (d < 90) { return d + " с назад"; }
+  if (d < 5400) { return Math.round(d / 60) + " мин назад"; }
+  return Math.round(d / 3600) + " ч назад";
+}
+
+function copyBtn(text) {
+  return "<button data-copy=\"" + esc(text) + "\">Копировать</button>";
+}
+
+document.addEventListener("click", function (ev) {
+  var t = ev.target.getAttribute && ev.target.getAttribute("data-copy");
+  if (!t) { return; }
+  var b = ev.target;
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(t).then(function () {
+      b.textContent = "Скопировано";
+      setTimeout(function () { b.textContent = "Копировать"; }, 1500);
+    });
+  }
+});
+
+
+
+function show(name) {
+  for (var i = 0; i < SECS.length; i++) {
+    el("sec-" + SECS[i]).hidden = (SECS[i] !== name);
+  }
+  var bs = el("nav").getElementsByTagName("a");
+  for (var j = 0; j < bs.length; j++) {
+    bs[j].className = (bs[j].getAttribute("data-sec") === name) ? "active" : "";
+  }
+  history.replaceState(null, "", "#" + name);
+  if (name === "settings") { loadSettings(); }
+  if (name === "log") { loadLog(true); }
+  if (name === "services") { loadServices(); }
+}
+
+el("nav").addEventListener("click", function (ev) {
+  var s = ev.target.getAttribute("data-sec");
+  if (s) { ev.preventDefault(); show(s); }
+});
+
+function banner(text, bad, withRestart) {
+  var b = el("banner");
+  b.hidden = !text;
+  b.textContent = text || "";
+  b.className = "banner" + (bad ? " bad" : (withRestart ? " warn" : ""));
+  if (text && withRestart) {
+    var btn = document.createElement("button");
+    btn.textContent = "Перезапустить сейчас";
+    btn.addEventListener("click", doRestart);
+    b.appendChild(btn);
+  }
+}
+
+
+
+var restarting = false;
+var restartFail = "";
+
+function doRestart() {
+  if (restarting) { return; }
+  if (!confirm("Перезапустить узел? Туннели на минуту отключатся, страница обновится сама.")) { return; }
+  var t0 = Date.now();
+  restartFail = "";
+  postJSON("/api/restart", {}).then(function () {
+    restarting = true;
+    banner("Перезапускаю узел…", false);
+    setTimeout(function poll() {
+      var spent = (Date.now() - t0) / 1000;
+      getJSON("/api/status").then(function (s) {
+        if (s.uptime > spent + 1) {
+          
+          restarting = false;
+          restartFail = "Перезапуск не удался: узел работает как раньше. Причина в «Журнале».";
+          banner(restartFail, true);
+        } else {
+          location.reload();
+        }
+      }).catch(function () {
+        if (spent > 30) {
+          banner("Узел не поднялся: открой окно программы и посмотри ошибку.", true);
+        } else {
+          setTimeout(poll, 1000);
+        }
+      });
+    }, 2000);
+  }).catch(function (e) {
+    banner("Не удалось перезапустить: " + e.message, true);
+  });
+}
+
+
+
+function row(name, v) {
+  return "<dt>" + esc(name) + "</dt><dd>" + v + "</dd>";
+}
+
+var restartNeeded = false;
+
+function reachView(r) {
+  var st = r.state, t, cls, extra = "";
+  if (r.checking) { t = "проверяется…"; cls = "hint"; }
+  else if (st === "ok") { t = "OK: узел виден из интернета"; cls = "ok"; }
+  else if (st === "no") { t = "Firewalled: порт закрыт или закрыт NAT"; cls = "err"; }
+  else if (st === "none") { t = "не принимает входящих"; cls = "hint"; }
+  else { t = "пока не ясно"; cls = "hint"; }
+  if (st === "no") { extra = "Это нормально для домашнего компьютера: серверные и клиентские туннели работают и так, просто узел не помогает сети как публичный."; }
+  if (st === "none") { extra = "Чтобы помогать сети, задай порт для приёма в «Настройках»."; }
+  if (st === "unknown" && r.note) { extra = r.note + "."; }
+  return {text: t, cls: cls, extra: extra};
+}
+
+
+
+function netView(s) {
+  var a = s.localaddr;
+  var tOff = s.transit && !s.transit.on;
+  if (s.netclass === "server") {
+    if (tOff) {
+      return {text: "найден публичный адрес " + a + ", но transit выключен: узел не принимает чужой трафик и не публикуется.", cls: "pb"};
+    }
+    if (s.listen) {
+      return {text: "найден публичный адрес " + a + ": узел принимает чужой трафик (transit) и публикуется, если порт открыт.", cls: "pb ok"};
+    }
+    return {text: "найден публичный адрес " + a + ", но порт для приёма не задан: узел не помогает сети. Задай порт в «Настройках».", cls: "pb err"};
+  }
+  if (s.netclass === "home") {
+    if (s.listen && !tOff) {
+      return {text: "узел в домашней сети (адрес " + a + "): приём включён вручную, публичным он станет, только если пиры подтвердят, что порт открыт.", cls: "pb"};
+    }
+    return {text: "узел в домашней сети (адрес " + a + "): публичным не станет; сервисы и туннели работают.", cls: "pb"};
+  }
+  return null;
+}
+
+
+
+function loadMyAddr() {
+  getJSON("/api/services").then(function (d) {
+    var h = '<div class="ph"><span class="subj">Мои адреса (b32)</span></div>';
+    if (d.services.length === 0) {
+      h += '<div class="pb"><span class="gt">&gt;адресов пока нет</span><br>Создай первый серверный туннель во вкладке <a href="#services" id="goServices">«Серверные туннели»</a>.</div>';
+    }
+    for (var i = 0; i < d.services.length; i++) {
+      var v = d.services[i];
+      h += '<div class="pb"><span class="nm">' + (v.name ? esc(v.name) : "без названия") + '</span> ';
+      if (v.full) {
+        h += '<code style="font-size:17px">' + esc(v.full) + '</code> ' + copyBtn(v.full);
+      } else {
+        h += '<span class="err">' + esc(v.stateText) + '</span>';
+      }
+      h += '</div>';
+    }
+    el("myAddr").innerHTML = h;
+  }).catch(function () {});
+}
+
+function loadStatus() {
+  if (dead || restarting) { return; }
+  getJSON("/api/status").then(function (s) {
+    loadMyAddr();
+
+    var nv = netView(s);
+    el("netPost").hidden = !nv;
+    if (nv) {
+      el("netText").textContent = nv.text;
+      el("netText").className = nv.cls;
+    }
+
+    var rv = reachView(s.reach);
+    transitOn = !s.transit || s.transit.on;
+    if (!transitOn) {
+      rv.text = "не принимает входящих (transit выключен)";
+      rv.cls = "hint";
+      rv.extra = "Transit выключен: узел не принимает чужой трафик и не публикуется. Свои серверные и клиентские туннели работают.";
+    }
+    var tt;
+    if (!transitOn) { tt = "<span class=\"hint\">выключен</span>: узел не принимает чужой трафик."; }
+    else if (s.listen) { tt = "<span class=\"ok\">включён</span>: узел принимает чужой трафик (transit)."; }
+    else { tt = "<span class=\"ok\">включён</span>, но порт для приёма не задан: чужой трафик узел пока не принимает. Задай порт в «Настройках»."; }
+    el("transitText").innerHTML = tt;
+    el("transitBtn").textContent = transitOn ? "Выключить transit" : "Включить transit";
+    var h = "";
+    h += row("Работает (Uptime)", fmtDur(s.uptime));
+    h += row("Пиры (NetDB)", s.peers + (s.bootstrap ? ", из них стартовых: " + s.bootstrap : ""));
+    h += row("Достижимость", "<span class=\"" + rv.cls + "\">" + esc(rv.text) + "</span>" + (s.reach.ip ? " <code>" + esc(s.reach.ip) + "</code>" : ""));
+    h += row("Проверено", ago(s.reach.at));
+    if (s.card) { h += row("Router Info", "<code>" + esc(s.card) + "</code> " + copyBtn(s.card)); }
+    h += row("Клиентских туннелей", s.tunnels);
+    h += row("Трафик (Bandwidth)", "↑ " + fmtBytes(s.up) + "   ↓ " + fmtBytes(s.down));
+    el("info").innerHTML = h;
+    el("reachHint").textContent = rv.extra;
+    el("reachHint").hidden = !rv.extra;
+    el("checkReach").disabled = !!s.reach.checking;
+    el("peerHint").hidden = (s.peers > 0);
+
+    var c = "Router Info: нужна только тем, кто держит публичный узел. Её вставляют другие в «NetDB» как стартового пира.<br>";
+    if (s.card) {
+      c += "<code>" + esc(s.card) + "</code> " + copyBtn(s.card);
+    } else {
+      c += "<span class=\"gt\">&gt;узел себя не публикует, визитки нет</span>";
+    }
+    c += "<br>Файл настроек: <code>" + esc(s.conf) + "</code>";
+    el("cardBox").innerHTML = c;
+
+    restartNeeded = s.restart;
+    if (restartFail) { banner(restartFail, true); }
+    else { banner(s.restart ? "Настройки сохранены и применятся после перезапуска узла." : "", false, s.restart); }
+    el("err").textContent = "";
+  }).catch(function (e) {
+    el("err").textContent = "Нет связи с узлом: " + e.message;
+  });
+}
+
+el("transitBtn").addEventListener("click", function () {
+  var want = !transitOn;
+  postJSON("/api/transit", {on: want}).then(function () {
+    say("transitMsg", want ? "Сохранено: transit включится после перезапуска узла." : "Сохранено: transit выключится после перезапуска узла.", false);
+    loadStatus();
+  }).catch(function (e) { say("transitMsg", e.message, true); });
+});
+
+el("checkReach").addEventListener("click", function () {
+  postJSON("/api/reach/check", {}).then(function () {
+    say("reachMsg", "Проверка запущена: пиры пробуют подключиться к тебе. Это займёт до минуты.", false);
+    setTimeout(loadStatus, 800);
+  }).catch(function (e) { say("reachMsg", e.message, true); });
+});
+
+document.addEventListener("click", function (ev) {
+  if (ev.target.id === "goServices") {
+    ev.preventDefault();
+    show("services");
+  }
+});
+
+
+
+function isLocalAddr(a) {
+  return a.indexOf("127.") === 0 || a.indexOf("[::1]") === 0;
+}
+
+var svEdit = {};
+
+function drawServices(d) {
+  var ae = document.activeElement;
+  if (ae && ae.tagName === "INPUT" && el("services").contains(ae)) { return; }
+  var h = "<tr><th>Название</th><th>Адрес (b32) с портом</th><th>Локально</th><th>Длина туннеля (length)</th><th>Точек входа (quantity)</th><th>Состояние</th><th></th></tr>";
+  for (var i = 0; i < d.services.length; i++) {
+    var s = d.services[i];
+    var cls = s.state === "ok" ? "ok" : (s.state === "error" ? "err" : "hint");
+    var st = '<span class="' + cls + '">' + esc(s.stateText) + '</span>';
+    if (s.published) { st += "<br>опубликован " + ago(s.published); }
+    var loc = esc(s.local);
+    if (!isLocalAddr(s.local)) { loc += '<br><span class="hint">сервис на другой машине</span>'; }
+    var full = s.full ? "<code>" + esc(s.full) + "</code> " + copyBtn(s.full) : '<span class="hint">порт ' + s.port + "</span>";
+    var ed = svEdit[s.id] || {};
+    var hv = ed.h !== undefined ? ed.h : s.hops;
+    var pv = ed.p !== undefined ? ed.p : s.points;
+    var id = esc(s.id);
+    h += "<tr><td>" + (s.name ? esc(s.name) : "—") + "</td><td>" + full + "</td><td>" + loc + "</td>";
+    h += '<td><input type="text" class="svH" data-id="' + id + '" value="' + esc(hv) + '" style="width:62px"></td>';
+    h += '<td><input type="text" class="svP" data-id="' + id + '" value="' + esc(pv) + '" style="width:62px"></td>';
+    h += "<td>" + st + "</td>";
+    h += '<td><button data-act="apply" data-id="' + id + '">Применить</button> <button data-act="remove" data-id="' + id + '">Удалить</button></td></tr>';
+  }
+  if (d.services.length === 0) { h += '<tr><td colspan="7">Серверных туннелей пока нет. Создай первый ниже.</td></tr>'; }
+  el("services").innerHTML = h;
+}
+
+var keySig = "";
+
+function keyChanged() {
+  var on = el("svKey").value !== "";
+  el("svHops").disabled = on;
+  el("svPoints").disabled = on;
+}
+
+function fillKeys(d) {
+  var seen = {}, sig = "", opts = [];
+  for (var i = 0; i < d.services.length; i++) {
+    var s = d.services[i];
+    if (seen[s.key]) { continue; }
+    seen[s.key] = true;
+    var t = (s.address ? s.address.slice(0, 12) + "…" : s.key) + " (" + s.key + ")";
+    opts.push({v: s.key, t: t});
+    sig += s.key + "|" + t + ";";
+  }
+  if (sig === keySig) { return; }
+  keySig = sig;
+  var cur = el("svKey").value;
+  var h = '<option value="">Новый адрес</option>';
+  for (var j = 0; j < opts.length; j++) {
+    h += '<option value="' + esc(opts[j].v) + '">порт на существующем адресе: ' + esc(opts[j].t) + "</option>";
+  }
+  el("svKey").innerHTML = h;
+  el("svKey").value = cur;
+  if (el("svKey").value !== cur) { el("svKey").value = ""; }
+  keyChanged();
+}
+
+el("svKey").addEventListener("change", keyChanged);
+
+function loadServices() {
+  if (dead || el("sec-services").hidden) { return; }
+  getJSON("/api/services").then(function (d) {
+    fillKeys(d);
+    drawServices(d);
+  }).catch(function () {});
+}
+
+el("services").addEventListener("input", function (ev) {
+  var id = ev.target.getAttribute("data-id");
+  if (!id) { return; }
+  var e = svEdit[id] || {};
+  if (ev.target.className === "svH") { e.h = ev.target.value; } else { e.p = ev.target.value; }
+  svEdit[id] = e;
+});
+
+el("addService").addEventListener("click", function () {
+  var ps = val("svPort"), port = 0;
+  if (ps) {
+    if (!/^\d+$/.test(ps)) { say("svcMsg", "Порт на адресе — число от 1 до 65535, либо оставь поле пустым.", true); return; }
+    port = parseInt(ps, 10);
+  }
+  var hs = val("svHops"), pts = val("svPoints"), skey = el("svKey").value;
+  if (!skey) {
+    if (!/^\d+$/.test(hs) || parseInt(hs, 10) < 1 || parseInt(hs, 10) > 6) { say("svcMsg", "Длина туннеля (length) — число от 1 до 6.", true); return; }
+    if (!/^\d+$/.test(pts) || parseInt(pts, 10) < 1 || parseInt(pts, 10) > 5) { say("svcMsg", "Точек входа (quantity) — число от 1 до 5.", true); return; }
+  }
+  postJSON("/api/services/add", {port: port, local: val("svLocal"), name: val("svName"), hops: parseInt(hs, 10) || 0, points: parseInt(pts, 10) || 0, key: skey}).then(function (d) {
+    el("svLocal").value = "";
+    el("svPort").value = "";
+    el("svName").value = "";
+    say("svcMsg", "Серверный туннель создан: " + d.address + ":" + d.port + ". Секретный файл адреса: " + d.key + (skey ? "." : ", сделай его копию.") + (d.warn ? " " + d.warn : ""), false);
+    loadServices();
+    loadMyAddr();
+  }).catch(function (e) { say("svcMsg", e.message, true); });
+});
+
+el("services").addEventListener("click", function (ev) {
+  var act = ev.target.getAttribute("data-act");
+  var id = ev.target.getAttribute("data-id");
+  if (!act || !id) { return; }
+  if (act === "remove") {
+    var keyName = id.slice(0, id.lastIndexOf(":"));
+    if (!confirm("Убрать серверный туннель " + id + "? Файл " + keyName + " останется, адрес можно вернуть строкой service с этим key= в node.conf.")) { return; }
+    postJSON("/api/services/remove", {id: id}).then(function () {
+      delete svEdit[id];
+      say("svcMsg", "Серверный туннель убран.", false);
+      loadServices();
+      loadMyAddr();
+    }).catch(function (e) { say("svcMsg", e.message, true); });
+    return;
+  }
+  if (act === "apply") {
+    var inp = ev.target.parentNode.parentNode.getElementsByTagName("input");
+    var hs = inp[0].value.trim(), pts = inp[1].value.trim();
+    if (!/^\d+$/.test(hs) || parseInt(hs, 10) < 1 || parseInt(hs, 10) > 6) { say("svcMsg", "Длина туннеля (length) — число от 1 до 6.", true); return; }
+    if (!/^\d+$/.test(pts) || parseInt(pts, 10) < 1 || parseInt(pts, 10) > 5) { say("svcMsg", "Точек входа (quantity) — число от 1 до 5.", true); return; }
+    postJSON("/api/services/update", {id: id, hops: parseInt(hs, 10), points: parseInt(pts, 10)}).then(function () {
+      delete svEdit[id];
+      say("svcMsg", "Применено. Точки входа этого адреса строятся заново, сам адрес не меняется.", false);
+      loadServices();
+    }).catch(function (e) { say("svcMsg", e.message, true); });
+  }
+});
+
+
+
+function loadLog(force) {
+  if (dead || el("sec-log").hidden) { return; }
+  getJSON("/api/log?n=500").then(function (d) {
+    var e = el("log");
+    var bottom = force || e.scrollTop + e.clientHeight >= e.scrollHeight - 20;
+    e.textContent = d.lines.join("\n");
+    if (bottom) { e.scrollTop = e.scrollHeight; }
+  }).catch(function () {});
+}
+
+
+
+var checks = {};
+
+function drawPeers() {
+  var h = "<tr><th>Адрес</th><th>Ключ</th><th>Тип</th><th>Видели</th><th>Связь</th><th></th></tr>";
+  for (var i = 0; i < peerList.length; i++) {
+    var p = peerList[i];
+    var c = checks[p.addr];
+    var st = c ? (c.ok ? "ок, " + c.ms + " мс" : "не отвечает") : "";
+    h += "<tr><td>" + esc(p.addr) + "</td><td><code>" + esc(p.key.slice(0, 8)) + "…" + esc(p.key.slice(-6)) + "</code></td>";
+    h += "<td>" + (p.bootstrap ? "стартовый" : "найденный") + "</td><td>" + ago(p.seen) + "</td><td>" + st + "</td>";
+    h += "<td>" + (p.bootstrap ? "<button data-addr=\"" + esc(p.addr) + "\">Убрать</button>" : "") + "</td></tr>";
+  }
+  if (peerList.length === 0) { h += "<tr><td colspan=\"6\">Пиров нет. Вставь стартовых пиров ниже.</td></tr>"; }
+  el("peers").innerHTML = h;
+}
+
+function loadPeers() {
+  if (dead) { return; }
+  getJSON("/api/peers").then(function (d) {
+    peerList = d.peers;
+    drawPeers();
+  }).catch(function () {});
+}
+
+el("addPeer").addEventListener("click", function () {
+  var inp = el("card");
+  postJSON("/api/peers/add", {card: inp.value}).then(function (d) {
+    inp.value = "";
+    var m = "Добавлено: " + d.added + ". Узел использует их сразу.";
+    if (d.skipped) { m += " Пропущено " + d.skipped + ": " + d.reasons.join("; "); }
+    say("peerMsg", m, false);
+    loadPeers();
+  }).catch(function (e) { say("peerMsg", e.message, true); });
+});
+
+el("checkPeers").addEventListener("click", function () {
+  say("peerMsg", "Проверяю (до 3 секунд)…", false);
+  postJSON("/api/peers/check", {}).then(function (d) {
+    checks = {};
+    for (var i = 0; i < d.checks.length; i++) { checks[d.checks[i].addr] = d.checks[i]; }
+    say("peerMsg", "Проверено пиров: " + d.checks.length + ".", false);
+    drawPeers();
+  }).catch(function (e) { say("peerMsg", e.message, true); });
+});
+
+el("peers").addEventListener("click", function (ev) {
+  var addr = ev.target.getAttribute("data-addr");
+  if (!addr) { return; }
+  if (!confirm("Убрать " + addr + " из стартовых пиров?")) { return; }
+  postJSON("/api/peers/remove", {addr: addr}).then(function () {
+    say("peerMsg", "Убран.", false);
+    loadPeers();
+  }).catch(function (e) { say("peerMsg", e.message, true); });
+});
+
+
+
+var tunnelList = [];
+var prevT = {};
+var rates = {};
+
+var tEdit = {};
+
+function drawTunnels() {
+  var ae = document.activeElement;
+  if (ae && ae.tagName === "INPUT" && el("tunnels").contains(ae)) { return; }
+  var h = "<tr><th>Открой</th><th>Ведёт на</th><th>Длина (length)</th><th>Количество (quantity)</th><th>Состояние</th><th>Соединения</th><th>Трафик</th><th>Скорость</th><th></th></tr>";
+  for (var i = 0; i < tunnelList.length; i++) {
+    var t = tunnelList[i];
+    var cls = t.state === "ready" ? "ok" : (t.state === "error" ? "err" : "hint");
+    var st = '<span class="' + cls + '">' + esc(t.stateText) + '</span>';
+    var conns = "", traffic = "", speed = "", btn;
+    var loc = esc(t.local);
+    if (t.running) {
+      st += "<br>работает " + fmtDur(t.uptime) + ", цепочек " + t.chains + " из " + t.pool;
+      conns = t.active + " сейчас / " + t.conns + " всего";
+      traffic = "↑ " + fmtBytes(t.up) + "<br>↓ " + fmtBytes(t.down);
+      var r = rates[t.local];
+      if (r) { speed = "↑ " + fmtBytes(r.up) + "/с<br>↓ " + fmtBytes(r.down) + "/с"; }
+      btn = '<button data-act="stop" data-local="' + loc + '">Остановить</button> ';
+    } else {
+      btn = '<button data-act="start" data-local="' + loc + '">Запустить</button> ';
+    }
+    btn = '<button data-act="apply" data-local="' + loc + '">Применить</button> ' + btn + '<button data-act="remove" data-local="' + loc + '">Удалить</button>';
+    var dest;
+    if (t.address) {
+      dest = "<code>" + esc(t.address) + ":" + t.port + "</code>";
+    } else {
+      dest = esc(t.target) + '<br><span class="hint">старый туннель, ключ <code>' + esc(t.key.slice(0, 8)) + "…" + esc(t.key.slice(-6)) + "</code></span>";
+    }
+    var ed = tEdit[t.local] || {};
+    var hv = ed.h !== undefined ? ed.h : t.hops;
+    var pv = ed.p !== undefined ? ed.p : t.pool;
+    h += "<tr><td><code>" + loc + "</code></td><td>" + dest + "</td>";
+    h += '<td><input type="text" class="tH" data-local="' + loc + '" value="' + esc(hv) + '" style="width:62px"></td>';
+    h += '<td><input type="text" class="tP" data-local="' + loc + '" value="' + esc(pv) + '" style="width:62px"></td>';
+    h += "<td>" + st + "</td><td>" + conns + "</td><td>" + traffic + "</td><td>" + speed + "</td><td>" + btn + "</td></tr>";
+  }
+  if (tunnelList.length === 0) { h += '<tr><td colspan="9">Клиентских туннелей нет. Добавь первый ниже.</td></tr>'; }
+  el("tunnels").innerHTML = h;
+}
+
+function loadTunnels() {
+  if (dead) { return; }
+  getJSON("/api/tunnels").then(function (d) {
+    var now = Date.now();
+    for (var i = 0; i < d.tunnels.length; i++) {
+      var t = d.tunnels[i];
+      var p = prevT[t.local];
+      if (t.running && p && now > p.t && t.up >= p.up && t.down >= p.down) {
+        var dt = (now - p.t) / 1000;
+        rates[t.local] = {up: (t.up - p.up) / dt, down: (t.down - p.down) / dt};
+      } else {
+        delete rates[t.local];
+      }
+      prevT[t.local] = {t: now, up: t.up, down: t.down};
+    }
+    tunnelList = d.tunnels;
+    drawTunnels();
+  }).catch(function () {});
+}
+
+el("tunnels").addEventListener("input", function (ev) {
+  var local = ev.target.getAttribute("data-local");
+  if (!local || ev.target.tagName !== "INPUT") { return; }
+  var e = tEdit[local] || {};
+  if (ev.target.className === "tH") { e.h = ev.target.value; } else { e.p = ev.target.value; }
+  tEdit[local] = e;
+});
+
+el("addTunnel").addEventListener("click", function () {
+  var body = {
+    address: val("tAddr"),
+    local: val("tLocal"),
+    hops: parseInt(el("tHops").value, 10) || 0,
+    pool: parseInt(el("tPool").value, 10) || 0
+  };
+  postJSON("/api/tunnels/add", body).then(function (d) {
+    el("tAddr").value = "";
+    el("tLocal").value = "";
+    say("tMsg", "Клиентский туннель на " + d.local + " создан." + (d.warn ? " " + d.warn : ""), false);
+    loadTunnels();
+  }).catch(function (e) { say("tMsg", e.message, true); });
+});
+
+el("tunnels").addEventListener("click", function (ev) {
+  var act = ev.target.getAttribute("data-act");
+  var local = ev.target.getAttribute("data-local");
+  if (!act || !local) { return; }
+  if (act === "apply") {
+    var inp = ev.target.parentNode.parentNode.getElementsByTagName("input");
+    var hs = inp[0].value.trim(), ps = inp[1].value.trim();
+    if (!/^\d+$/.test(hs) || parseInt(hs, 10) < 1 || parseInt(hs, 10) > 6) { say("tMsg", "Длина туннеля (length) — число от 1 до 6.", true); return; }
+    if (!/^\d+$/.test(ps) || parseInt(ps, 10) < 1 || parseInt(ps, 10) > 10) { say("tMsg", "Количество туннелей (quantity) — число от 1 до 10.", true); return; }
+    postJSON("/api/tunnels/update", {local: local, hops: parseInt(hs, 10), pool: parseInt(ps, 10)}).then(function (d) {
+      delete tEdit[local];
+      say("tMsg", "Применено." + (d.warn ? " " + d.warn : " Если туннель был запущен, он перестроен."), !!d.warn);
+      loadTunnels();
+    }).catch(function (e) { say("tMsg", e.message, true); });
+    return;
+  }
+  if (act === "remove" && !confirm("Удалить туннель " + local + "?")) { return; }
+  postJSON("/api/tunnels/" + act, {local: local}).then(function () {
+    delete tEdit[local];
+    say("tMsg", "Готово.", false);
+    loadTunnels();
+  }).catch(function (e) { say("tMsg", e.message, true); });
+});
+
+
+
+function annShow() {
+  el("annManual").hidden = (el("sAnnMode").value !== "manual");
+}
+el("sAnnMode").addEventListener("change", annShow);
+
+function loadSettings() {
+  getJSON("/api/settings").then(function (d) {
+    var s = d.settings;
+    el("sTransit").value = s.transit === "off" ? "off" : "on";
+    el("sListen").value = s.listen;
+    if (s.announce === "auto") { el("sAnnMode").value = "auto"; el("sAnnounce").value = ""; }
+    else if (s.announce === "") { el("sAnnMode").value = "none"; el("sAnnounce").value = ""; }
+    else { el("sAnnMode").value = "manual"; el("sAnnounce").value = s.announce; }
+    annShow();
+    el("sSvcHops").value = s.servicehops;
+    el("sAllow").value = s.allow;
+    el("sShape").value = s.shape;
+    el("sWeb").value = s.web;
+  }).catch(function (e) { say("sMsg", "Не прочиталось: " + e.message, true); });
+}
+
+el("saveSettings").addEventListener("click", function () {
+  var l = val("sListen");
+  if (/^\d+$/.test(l)) { l = ":" + l; }
+  var mode = el("sAnnMode").value;
+  var ann = mode === "auto" ? "auto" : (mode === "manual" ? val("sAnnounce") : "");
+  if (mode === "manual" && !ann) { say("sMsg", "Впиши внешний адрес в виде ip:порт или выбери другой вариант.", true); return; }
+  var b = {transit: el("sTransit").value, listen: l, announce: ann, servicehops: val("sSvcHops"), allow: val("sAllow"), shape: val("sShape"), web: val("sWeb")};
+  if (b.web === "off" && !confirm("Выключить веб-панель? Открыть её снова можно будет только правкой node.conf.")) { return; }
+  postJSON("/api/settings", b).then(function (d) {
+    say("sMsg", "Сохранено. Применится после перезапуска узла: кнопка «Перезапустить узел» ниже.", false);
+    loadStatus();
+  }).catch(function (e) { say("sMsg", e.message, true); });
+});
+
+el("restartNode").addEventListener("click", doRestart);
+
+el("quit").addEventListener("click", function () {
+  if (!confirm("Выключить узел? Туннели и эта панель остановятся.")) { return; }
+  postJSON("/api/quit", {}).then(function () {
+    dead = true;
+    banner("Узел остановлен. Эту вкладку можно закрыть.", true);
+  }).catch(function (e) { say("sMsg", e.message, true); });
+});
+
+
+
+var startSec = location.hash.slice(1);
+loadPeers();
+show(SECS.indexOf(startSec) >= 0 ? startSec : "overview");
+loadStatus();
+loadTunnels();
+setInterval(loadStatus, 5000);
+setInterval(loadPeers, 5000);
+setInterval(loadTunnels, 2000);
+setInterval(loadServices, 3000);
+setInterval(loadLog, 2000);
+</script>
+</body>
+</html>

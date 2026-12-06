@@ -65,8 +65,41 @@ func (p *circuitPool) liveCount() int {
 
 // tunnelRun - запущенный туннель
 type tunnelRun struct {
-	cfg  tunnelCfg
-	pool *circuitPool
+	cfg     tunnelCfg
+	pool    *circuitPool
+	started time.Time
+}
+
+// poolStats - снимок статистики пула для панели
+type poolStats struct {
+	chains, size                          int
+	conns, active, up, down, built, fails int64
+	lastErr                               string
+}
+
+func (p *circuitPool) stats() poolStats {
+	p.mu.Lock()
+	chains := len(p.list)
+	last := p.lastErr
+	p.mu.Unlock()
+	return poolStats{
+		chains: chains, size: p.size,
+		conns: p.connsTotal.Load(), active: p.connsActive.Load(),
+		up: p.bytesUp.Load(), down: p.bytesDown.Load(),
+		built: p.built.Load(), fails: p.buildFails.Load(),
+		lastErr: last,
+	}
+}
+
+// trafficTotals - сколько байт прошло через все запущенные туннели
+func (n *node) trafficTotals() (up, down int64) {
+	n.tmu.Lock()
+	defer n.tmu.Unlock()
+	for _, x := range n.tunnels {
+		up += x.pool.bytesUp.Load()
+		down += x.pool.bytesDown.Load()
+	}
+	return up, down
 }
 
 func (n *node) peerTable() []relayHop {
@@ -93,6 +126,9 @@ func (n *node) refreshTable(p *circuitPool) {
 
 // addTunnel запускает туннель сразу. Цепочки строит maintain пула, пока хопов не хватает - повторяет
 func (n *node) addTunnel(t tunnelCfg) (*tunnelRun, error) {
+	if t.addr != "" {
+		return n.addTunnelHs(t)
+	}
 	n.tmu.Lock()
 	defer n.tmu.Unlock()
 	for _, x := range n.tunnels {
@@ -102,19 +138,11 @@ func (n *node) addTunnel(t tunnelCfg) (*tunnelRun, error) {
 	}
 	p := newPool(n.cs, n.kp, n.peerTable(), t.hops, t.target, t.targetKey, t.pool)
 	desc := t.target
-	if t.viaAddr != "" {
-		r, ok := n.findPeer(t.viaAddr)
-		if !ok {
-			return nil, fmt.Errorf("релея %s нет в таблице пиров, нужны его адрес и ключ", t.viaAddr)
-		}
-		p.via = &r
-		desc = "@" + t.viaAddr
-	}
 	ln, err := net.Listen("tcp", t.local)
 	if err != nil {
 		return nil, fmt.Errorf("не открыть %s: %v", t.local, err)
 	}
-	tr := &tunnelRun{cfg: t, pool: p}
+	tr := &tunnelRun{cfg: t, pool: p, started: time.Now()}
 	n.tunnels = append(n.tunnels, tr)
 	go p.maintain()
 	go n.refreshTable(p)
@@ -195,6 +223,10 @@ func (n *node) addBootstrap(h relayHop) {
 	n.bootstrap = append(n.bootstrap, h)
 	n.bmu.Unlock()
 	n.rt.update(dhtPeer{id: idFromKey(h.key), addr: h.addr, key: h.key})
+	select {
+	case n.kick <- struct{}{}:
+	default:
+	}
 }
 
 func (n *node) removeBootstrap(addr string) {

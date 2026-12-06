@@ -3,3 +3,6 @@
 keys/*
 keysfoldertest/
 relays.txt
+peers.txt
+node.conf
+*.exe

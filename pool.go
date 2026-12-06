@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/flynn/noise"
@@ -44,7 +45,7 @@ type circuitPool struct {
 	target    string
 	targetKey []byte
 	size      int
-	via       *relayHop // не nil: цель за NAT, сидит слушателем на этом релее (он же последний хоп цепочки)
+	hs        *hsTarget // не nil: цель - скрытый сервис по адресу
 
 	mu    sync.Mutex
 	list  []*pooled
@@ -55,6 +56,15 @@ type circuitPool struct {
 	done     chan struct{} // закрывает shutdown: пул больше ничего не строит
 	stopOnce sync.Once
 	ln       net.Listener // локальный слушатель serveOn, чтобы shutdown мог его закрыть
+
+	// статистика для панели
+	connsTotal  atomic.Int64 // соединений принято
+	connsActive atomic.Int64 // соединений идёт сейчас
+	bytesUp     atomic.Int64 // байт от локального клиента в сеть
+	bytesDown   atomic.Int64 // байт из сети локальному клиенту
+	built       atomic.Int64 // цепочек построено
+	buildFails  atomic.Int64 // неудачных попыток построить
+	lastErr     string       // последняя ошибка построения (под mu), пусто после успеха
 }
 
 func newPool(cs noise.CipherSuite, kp noise.DHKey, table []relayHop, hopsN int, target string, targetKey []byte, size int) *circuitPool {
@@ -91,6 +101,8 @@ func (p *circuitPool) add(c *clientCircuit) {
 		dead:   make(chan struct{}),
 	}
 	p.list = append(p.list, pc)
+	p.lastErr = ""
+	p.built.Add(1)
 	close(p.avail)
 	p.avail = make(chan struct{})
 	p.mu.Unlock()
@@ -235,36 +247,19 @@ func (p *circuitPool) sweep() {
 }
 
 func (p *circuitPool) buildOne() error {
-	if p.via != nil {
-		return p.buildVia()
+	if p.hs != nil {
+		c, err := p.hs.build()
+		if err != nil {
+			return err
+		}
+		p.add(c)
+		return nil
 	}
 	hops, err := pickHops(p.getTable(), p.hopsN, p.target)
 	if err != nil {
 		return err
 	}
 	c, err := buildCircuit(p.cs, p.kp, hops, p.target, p.targetKey)
-	if err != nil {
-		return err
-	}
-	p.add(c)
-	return nil
-}
-
-// buildVia строит цепочку до цели за NAT: hopsN-1 случайных релеев, потом релей-посредник p.via,
-// а от него продление "@" к слушателю с ключом цели. hopsN считает и посредника
-func (p *circuitPool) buildVia() error {
-	var rest []relayHop
-	for _, h := range p.getTable() {
-		if h.addr != p.via.addr {
-			rest = append(rest, h)
-		}
-	}
-	hops, err := pickHops(rest, p.hopsN-1, "")
-	if err != nil {
-		return err
-	}
-	hops = append(hops, *p.via)
-	c, err := buildCircuit(p.cs, p.kp, hops, listenerAddr, p.targetKey)
 	if err != nil {
 		return err
 	}
@@ -287,6 +282,10 @@ func (p *circuitPool) maintain() {
 		for p.need() > 0 && !p.stopped() {
 			if err := p.buildOne(); err != nil {
 				fails++
+				p.buildFails.Add(1)
+				p.mu.Lock()
+				p.lastErr = err.Error()
+				p.mu.Unlock()
 				wait := time.Duration(fails) * 2 * time.Second
 				if wait > backoffMax {
 					wait = backoffMax
@@ -352,7 +351,32 @@ func (p *circuitPool) handle(conn net.Conn) {
 		conn.Close()
 		return
 	}
+	p.connsTotal.Add(1)
+	p.connsActive.Add(1)
+	defer p.connsActive.Add(-1)
 	// блокируется, пока поток живёт
-	pc.c.openStream(pc.last, conn)
+	pc.c.openStream(pc.last, &countConn{Conn: conn, up: &p.bytesUp, down: &p.bytesDown})
 	p.release(pc)
+}
+
+// countConn считает байты, которые идут через локальное соединение туннеля
+type countConn struct {
+	net.Conn
+	up, down *atomic.Int64
+}
+
+func (c *countConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if n > 0 {
+		c.up.Add(int64(n))
+	}
+	return n, err
+}
+
+func (c *countConn) Write(b []byte) (int, error) {
+	n, err := c.Conn.Write(b)
+	if n > 0 {
+		c.down.Add(int64(n))
+	}
+	return n, err
 }

@@ -76,7 +76,7 @@ func pickHops(table []relayHop, n int, target string) ([]relayHop, error) {
 		pool = append(pool, p)
 	}
 	if len(pool) < n {
-		return nil, fmt.Errorf("в таблице %d подходящих пиров, а нужно %d", len(pool), n)
+		return nil, fmt.Errorf("в таблице %d подходящих пиров, а нужно %d: добавь стартовых пиров во вкладке «NetDB»", len(pool), n)
 	}
 
 	// частичный Фишер-Йетс: n раз меняем текущий элемент со случайным из хвоста

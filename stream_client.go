@@ -63,7 +63,7 @@ func (c *clientCircuit) openStream(last int, conn net.Conn) {
 		conn.Close()
 		return
 	}
-	if err := c.sendTo(last, rcBegin, id, nil); err != nil {
+	if err := c.sendTo(last, rcBegin, id, c.beginData); err != nil {
 		c.dropStream(id)
 		return
 	}

@@ -15,27 +15,28 @@ import (
 	"time"
 )
 
+//go:embed web/index.html
 var webIndexHTML string
 
 const (
-	webTokenHeader	= "X-Kitezh-Token"
-	webBodyMax	= 64 * 1024
-	webLogDefault	= 100
+	webTokenHeader = "X-Kitezh-Token"
+	webBodyMax     = 64 * 1024
+	webLogDefault  = 100
 )
 
 type webServer struct {
-	n	*node
-	ring	*logRing
-	confAbs	string
-	token	string
-	hosts	map[string]bool
-	page	string
+	n       *node
+	ring    *logRing
+	confAbs string
+	token   string
+	hosts   map[string]bool
+	page    string
 
-	mu	sync.Mutex
-	known	[]tunnelCfg
-	svcs	[]serviceCfg
+	mu    sync.Mutex
+	known []tunnelCfg
+	svcs  []serviceCfg
 
-	restart	bool
+	restart bool
 }
 
 func startWeb(n *node, ring *logRing, confAbs string) (string, error) {
@@ -60,20 +61,20 @@ func startWeb(n *node, ring *logRing, confAbs string) (string, error) {
 	real := ln.Addr().String()
 	_, port, _ := net.SplitHostPort(real)
 	w := &webServer{
-		n:		n,
-		ring:		ring,
-		confAbs:	confAbs,
-		token:		tok,
-		hosts:		map[string]bool{real: true, "127.0.0.1:" + port: true, "localhost:" + port: true},
-		page:		strings.Replace(webIndexHTML, "{{TOKEN}}", tok, 1),
-		known:		append([]tunnelCfg(nil), n.cfg.tunnels...),
-		svcs:		append([]serviceCfg(nil), n.cfg.services...),
+		n:       n,
+		ring:    ring,
+		confAbs: confAbs,
+		token:   tok,
+		hosts:   map[string]bool{real: true, "127.0.0.1:" + port: true, "localhost:" + port: true},
+		page:    strings.Replace(webIndexHTML, "{{TOKEN}}", tok, 1),
+		known:   append([]tunnelCfg(nil), n.cfg.tunnels...),
+		svcs:    append([]serviceCfg(nil), n.cfg.services...),
 	}
 	srv := &http.Server{
-		Handler:		w.handler(),
-		ReadHeaderTimeout:	10 * time.Second,
-		ReadTimeout:		30 * time.Second,
-		WriteTimeout:		30 * time.Second,
+		Handler:           w.handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
 	}
 	go srv.Serve(ln)
 	return real, nil
@@ -163,24 +164,24 @@ func webError(rw http.ResponseWriter, code int, msg string) {
 }
 
 type webStatus struct {
-	Key		string		`json:"key"`
-	Card		string		`json:"card"`
-	Listen		string		`json:"listen"`
-	Announce	string		`json:"announce"`
-	Conf		string		`json:"conf"`
-	Peers		int		`json:"peers"`
-	Bootstrap	int		`json:"bootstrap"`
-	Tunnels		int		`json:"tunnels"`
-	Address		string		`json:"address"`
-	Uptime		int64		`json:"uptime"`
-	Up		int64		`json:"up"`
-	Down		int64		`json:"down"`
-	Reach		webReach	`json:"reach"`
-	Restart		bool		`json:"restart"`
-	Transit		webTransit	`json:"transit"`
-	NetClass	string		`json:"netclass"`
-	LocalAddr	string		`json:"localaddr"`
-	Proxy		webProxyShort	`json:"proxy"`
+	Key       string        `json:"key"`
+	Card      string        `json:"card"`
+	Listen    string        `json:"listen"`
+	Announce  string        `json:"announce"`
+	Conf      string        `json:"conf"`
+	Peers     int           `json:"peers"`
+	Bootstrap int           `json:"bootstrap"`
+	Tunnels   int           `json:"tunnels"`
+	Address   string        `json:"address"`
+	Uptime    int64         `json:"uptime"`
+	Up        int64         `json:"up"`
+	Down      int64         `json:"down"`
+	Reach     webReach      `json:"reach"`
+	Restart   bool          `json:"restart"`
+	Transit   webTransit    `json:"transit"`
+	NetClass  string        `json:"netclass"`
+	LocalAddr string        `json:"localaddr"`
+	Proxy     webProxyShort `json:"proxy"`
 }
 
 type webTransit struct {
@@ -195,14 +196,14 @@ func (w *webServer) apiStatus(rw http.ResponseWriter, r *http.Request) {
 	n := w.n
 	key := hex.EncodeToString(n.kp.Public)
 	st := webStatus{
-		Key:		key,
-		Listen:		n.cfg.listen,
-		Announce:	n.cfg.announce,
-		Conf:		w.confAbs,
-		Peers:		len(n.rt.all()),
-		Bootstrap:	len(n.bootstrapList()),
-		Tunnels:	n.tunnelCount(),
-		Uptime:		int64(time.Since(n.started).Seconds()),
+		Key:       key,
+		Listen:    n.cfg.listen,
+		Announce:  n.cfg.announce,
+		Conf:      w.confAbs,
+		Peers:     len(n.rt.all()),
+		Bootstrap: len(n.bootstrapList()),
+		Tunnels:   n.tunnelCount(),
+		Uptime:    int64(time.Since(n.started).Seconds()),
 	}
 	st.Up, st.Down = n.trafficTotals()
 	st.Address, _ = w.serviceAddress()

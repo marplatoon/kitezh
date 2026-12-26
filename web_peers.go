@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	"sort"
 	"strings"
@@ -32,10 +31,10 @@ func webMethod(rw http.ResponseWriter, r *http.Request, method string) bool {
 }
 
 type webPeer struct {
-	Addr		string	`json:"addr"`
-	Key		string	`json:"key"`
-	Bootstrap	bool	`json:"bootstrap"`
-	Seen		int64	`json:"seen"`
+	Addr      string `json:"addr"`
+	Key       string `json:"key"`
+	Bootstrap bool   `json:"bootstrap"`
+	Seen      int64  `json:"seen"`
 }
 
 func webPeerList(n *node) []webPeer {
@@ -98,7 +97,7 @@ func (w *webServer) apiPeersAdd(rw http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(lines) == 0 {
-		webError(rw, http.StatusBadRequest, "пустое поле: впиши стартовых пиров, по одному на строку, в виде «ip:порт ключ»")
+		webError(rw, http.StatusBadRequest, "пустое поле: формат \"ip:порт ключ\"")
 		return
 	}
 	if len(lines) > peersAddMax {
@@ -119,13 +118,13 @@ func (w *webServer) apiPeersAdd(rw http.ResponseWriter, r *http.Request) {
 	for i, line := range lines {
 		hops, err := parsePeerLines(line, fmt.Sprintf("строка %d", i+1))
 		if err != nil || len(hops) != 1 {
-			msg := fmt.Sprintf("строка %d: нужно «ip:порт ключ» (ключ 64 hex-символа, адрес только ip)", i+1)
+			msg := fmt.Sprintf("строка %d: нужно \"ip:порт ключ\" (ключ 64 hex-символа, адрес только ip)", i+1)
 			skipped = append(skipped, msg)
 			continue
 		}
 		h := hops[0]
 		if bytes.Equal(h.key, n.kp.Public) {
-			skipped = append(skipped, fmt.Sprintf("%s: это твой собственный узел", h.addr))
+			skipped = append(skipped, fmt.Sprintf("%s: собственный узел", h.addr))
 			continue
 		}
 		if have[h.addr] {
@@ -177,9 +176,9 @@ func (w *webServer) apiPeersRemove(rw http.ResponseWriter, r *http.Request) {
 }
 
 type webPeerCheck struct {
-	Addr	string	`json:"addr"`
-	OK	bool	`json:"ok"`
-	MS	int64	`json:"ms"`
+	Addr string `json:"addr"`
+	OK   bool   `json:"ok"`
+	MS   int64  `json:"ms"`
 }
 
 func (w *webServer) apiPeersCheck(rw http.ResponseWriter, r *http.Request) {
@@ -197,7 +196,7 @@ func (w *webServer) apiPeersCheck(rw http.ResponseWriter, r *http.Request) {
 		go func() {
 			defer wg.Done()
 			t0 := time.Now()
-			c, err := net.DialTimeout("tcp", p.Addr, 3*time.Second)
+			c, err := dialNet(p.Addr, 3*time.Second)
 			res[i] = webPeerCheck{Addr: p.Addr}
 			if err == nil {
 				c.Close()

@@ -74,7 +74,7 @@ func applySettings(c *nodeConfig, s webSettings) error {
 		}
 	}
 	if strings.TrimSpace(s.Web) == "" {
-		return errors.New("web: укажи адрес (127.0.0.1:7575) или off")
+		return errors.New("web: нужен адрес (127.0.0.1:7575) или off")
 	}
 	return c.setOne("web", strings.TrimSpace(s.Web))
 }

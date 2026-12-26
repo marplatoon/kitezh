@@ -54,7 +54,7 @@ func (n *node) hsFindKeepers(key nodeID) []dhtPeer {
 func (n *node) hsAsk(keeper dhtPeer, cmd, okCmd byte, data []byte) ([]byte, error) {
 	mid, err := pickHops(n.peerTable(), 1, keeper.addr)
 	if err != nil {
-		return nil, errors.New("мало пиров для безопасного туннеля: добавь стартовых пиров во вкладке «NetDB» или подожди, пока узел найдёт других")
+		return nil, errors.New("мало пиров для безопасного туннеля во вкладке \"NetDB\" или подожди, пока узел найдёт других")
 	}
 	hops := []relayHop{mid[0], {addr: keeper.addr, key: keeper.key}}
 	c, _, err := buildPlain(n.cs, n.kp, hops)
@@ -91,7 +91,7 @@ func (n *node) hsPut(sk *serviceKeys, d *hsDescriptor) error {
 	}
 	keepers := n.hsFindKeepers(hsStoreKey(sk.edPub))
 	if len(keepers) == 0 {
-		return errors.New("нет пиров, на которых можно опубликовать адрес: добавь стартовых пиров во вкладке «NetDB»")
+		return errors.New("нет пиров, на которых можно опубликовать адрес во вкладке \"NetDB\"")
 	}
 	ok := 0
 	var last error
@@ -126,7 +126,7 @@ func (n *node) hsGetPub(pub ed25519.PublicKey) (*hsDescriptor, error) {
 	addr := hsAddress(pub)
 	keepers := n.hsFindKeepers(key)
 	if len(keepers) == 0 {
-		return nil, errors.New("нет пиров, у которых можно спросить адрес: добавь стартовых пиров во вкладке «NetDB»")
+		return nil, errors.New("нет пиров, у которых можно спросить адрес во вкладке \"NetDB\"")
 	}
 	var best *hsDescriptor
 	var last error = errors.New("адрес не найден в сети: проверь, что он написан без ошибок и что сервис включён")

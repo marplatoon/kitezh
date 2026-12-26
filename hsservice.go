@@ -344,7 +344,7 @@ func (s *hsService) runSlot(i int) (bool, error) {
 	s.noPeer = len(rs) == 0
 	s.mu.Unlock()
 	if len(rs) == 0 {
-		return false, errors.New("нет подходящих пиров для точек входа: добавь стартовых пиров во вкладке «NetDB»")
+		return false, errors.New("нет подходящих пиров для точек входа во вкладке \"NetDB\"")
 	}
 	relay := rs[0]
 	hops, err := s.chainTo(relay)
@@ -427,7 +427,7 @@ func (s *hsService) chainTo(relay relayHop) ([]relayHop, error) {
 	}
 	mids, err := pickHops(s.n.peerTable(), s.hops-1, relay.addr)
 	if err != nil {
-		return nil, errors.New("мало пиров для безопасного туннеля: добавь стартовых пиров во вкладке «NetDB» или подожди, пока узел найдёт других")
+		return nil, errors.New("мало пиров для безопасного туннеля во вкладке \"NetDB\" или подожди, пока узел найдёт других")
 	}
 	return append(mids, relay), nil
 }

@@ -69,7 +69,7 @@ func commitConfig(path string, base *nodeConfig, mut func(c *nodeConfig) error) 
 		return nil, err
 	}
 	if err := checkConfig(&c); err != nil {
-		return nil, fmt.Errorf("так нельзя: %v", err)
+		return nil, fmt.Errorf("ошибка: %v", err)
 	}
 	if err := saveConfig(path, &c); err != nil {
 		return nil, fmt.Errorf("не записалось в %s: %v", path, err)

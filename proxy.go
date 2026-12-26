@@ -124,7 +124,7 @@ func (p *httpProxy) apply(c proxyCfg) error {
 	ln, err := listenRetry(func() (net.Listener, error) { return net.Listen("tcp", c.listen) })
 	if err != nil {
 		_, port, _ := net.SplitHostPort(c.listen)
-		msg := fmt.Sprintf("не удалось открыть порт %s: скорее всего, он занят другой программой. Поменяй порт в «Настройках» (%v)", port, err)
+		msg := fmt.Sprintf("не удалось открыть порт %s: скорее всего, он занят другой программой. Поменяй порт в \"Настройках\" (%v)", port, err)
 		if p.ln == nil {
 			p.cfg = c
 			p.state, p.note = "error", msg
@@ -136,7 +136,7 @@ func (p *httpProxy) apply(c proxyCfg) error {
 	p.cfg, p.ln, p.srv = c, ln, srv
 	p.state, p.note = "ok", ""
 	go srv.Serve(ln)
-	fmt.Printf("HTTP-прокси слушает на %s (для браузера, см. «Консоль»)\n", c.listen)
+	fmt.Printf("HTTP-прокси слушает на %s (для браузера, см. \"Консоль\")\n", c.listen)
 	return nil
 }
 
@@ -214,7 +214,7 @@ func (p *httpProxy) open(host string, pub ed25519.PublicKey, port uint16) (*prox
 		if old == nil {
 			return nil, &proxyError{code: http.StatusServiceUnavailable, title: "Kitezh: слишком много открытых адресов",
 				text:	fmt.Sprintf("Через прокси уже открыто %d адресов, и все заняты.", proxyMaxPools),
-				hint:	"Подожди, пока какой-нибудь освободится (10 минут без запросов), или закрой ненужный во вкладке «Клиентские туннели»."}
+				hint:	"Подожди, пока какой-нибудь освободится (10 минут без запросов), или закрой ненужный во вкладке \"Клиентские туннели\"."}
 		}
 		p.closeLocked(old, "вытеснен: открыто слишком много адресов")
 	}
@@ -245,12 +245,12 @@ func proxyBuildError(last string, timeout bool) *proxyError {
 	if last != "" {
 		text = "Не удалось открыть адрес: " + last
 	}
-	hint := "Подожди минуту и обнови страницу. Если не помогает, посмотри вкладку «Журнал»."
+	hint := "Подожди минуту и обнови страницу. Если не помогает, посмотри вкладку \"Журнал\"."
 	switch {
 	case strings.Contains(last, "пиров"):
-		hint = "Добавь стартовых пиров во вкладке «NetDB» и подожди минуту: узлу нужно найти других."
+		hint = "Добавь стартовых пиров во вкладке \"NetDB\" и подожди минуту: узлу нужно найти других."
 	case strings.Contains(last, "адрес не найден"):
-		hint = "Проверь, что адрес скопирован целиком. Если сервис запущен недавно, подожди 2-3 минуты: адрес публикуется не сразу."
+		hint = "Неверный адрес или сервис ещё не опубликован."
 	case strings.Contains(last, "сервис не отвечает"):
 		hint = "Сервис выключен или недоступен. Попроси владельца проверить его узел."
 	}
@@ -266,7 +266,7 @@ func (p *httpProxy) waitReady(ctx context.Context, e *proxyEntry) error {
 	for {
 		if e.pool.stopped() {
 			return &proxyError{code: http.StatusBadGateway, title: "Kitezh: адрес закрыт",
-				text:	"Адрес закрыли, пока он открывался.", hint: "Обнови страницу."}
+				text:	"Адрес закрыли, пока он открывался.", hint: ""}
 		}
 		if e.pool.usable() > 0 {
 			return nil
@@ -358,7 +358,7 @@ func hostOnly(hp string) string {
 func proxyForbidden(rw http.ResponseWriter) {
 	proxyPage(rw, http.StatusForbidden, "Kitezh: доступ закрыт",
 		"Через этот прокси открываются только адреса .b32.kitezh. Выхода на обычные сайты нет (так задумано).",
-		"Обычные сайты открывай без прокси. Для этого в браузере выбери «Автоматическая настройка прокси» и вставь ссылку на proxy.pac из вкладки «Консоль».")
+		"Обычные сайты открывай без прокси. Для этого в браузере выбери \"Автоматическая настройка прокси\" и вставь ссылку на proxy.pac из вкладки \"Консоль\".")
 }
 
 func proxyHostOK(cfg proxyCfg, host string) bool {
@@ -385,7 +385,7 @@ func (p *httpProxy) direct(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	proxyPage(rw, http.StatusNotFound, "Kitezh: это HTTP-прокси", "Это HTTP-прокси узла Kitezh, обычных страниц здесь нет.",
-		"Настрой браузер на этот прокси (см. вкладку «Консоль») и набери адрес .b32.kitezh.")
+		"Настрой браузер на этот прокси (см. вкладку \"Консоль\") и набери адрес .b32.kitezh.")
 }
 
 func (p *httpProxy) connect(rw http.ResponseWriter, r *http.Request) {
@@ -450,7 +450,7 @@ func (p *httpProxy) fail(rw http.ResponseWriter, r *http.Request, err error) {
 	}
 	proxyPage(rw, http.StatusBadGateway, "Kitezh: сервис не ответил",
 		"Соединение с сервисом оборвалось, не дав ответа.",
-		"Проверь, что на этом адресе открыт порт "+port+" и сервис включён. Если сайт только что запустили, подожди минуту и обнови страницу.")
+		"Порт "+port+" не отвечает.")
 }
 
 const proxyPageTpl = `<!doctype html>

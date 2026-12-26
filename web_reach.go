@@ -27,15 +27,15 @@ func (w *webServer) apiReachCheck(rw http.ResponseWriter, r *http.Request) {
 	}
 	n := w.n
 	if n.cfg.noTransit {
-		webError(rw, http.StatusBadRequest, "transit выключен: узел не принимает входящие подключения. Включи transit в «Консоли» или «Настройках» и перезапусти узел")
+		webError(rw, http.StatusBadRequest, "transit выключен: узел не принимает входящие подключения. ")
 		return
 	}
 	if n.cfg.listenAddr() == "" {
-		webError(rw, http.StatusBadRequest, "узел не принимает входящие подключения: впиши порт для приёма в «Настройках» и перезапусти узел")
+		webError(rw, http.StatusBadRequest, "узел не принимает входящие подключения: не задан порт для приёма")
 		return
 	}
 	if len(n.rt.all()) < 1 {
-		webError(rw, http.StatusBadRequest, "в таблице мало пиров для проверки: добавь стартовых пиров")
+		webError(rw, http.StatusBadRequest, "в таблице мало пиров для проверки")
 		return
 	}
 	if n.reach.snapshot().Busy {

@@ -168,7 +168,7 @@ func loadConfig(path string) (*nodeConfig, error) {
 			return fail("via убран: узел сам выбирает шлюзы")
 		case "forward":
 			return fail("forward заменён директивой service")
-		case "listen", "key", "peers", "announce", "allow", "shape", "web", "servicehops", "transit":
+		case "listen", "key", "peers", "announce", "allow", "shape", "web", "servicehops", "transit", "bind":
 			if len(args) != 1 {
 				return fail("%s: нужен ровно один параметр", name)
 			}
@@ -265,6 +265,8 @@ func (c *nodeConfig) setOne(name, v string) error {
 			return fmt.Errorf("allow: %v", err)
 		}
 		c.allow = a
+	case "bind":
+		bindSpec = v
 	case "shape":
 		c.shape = v
 	case "servicehops":
@@ -396,7 +398,7 @@ func parseTunnel(a []string) (tunnelCfg, error) {
 	}
 
 	if strings.HasPrefix(a[1], "@") {
-		return t, errors.New("tunnel: @ip:порт убран, узел сам выбирает шлюзы; укажи адрес сервиса .b32.kitezh")
+		return t, errors.New("tunnel: @ip:порт убран, узел сам выбирает шлюзы; нужен адрес сервиса .b32.kitezh")
 	}
 	tp, err := netip.ParseAddrPort(a[1])
 	if err != nil {

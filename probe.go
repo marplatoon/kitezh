@@ -210,7 +210,7 @@ func (n *node) showCard(last *string) {
 		return
 	}
 	*last = a
-	fmt.Println("Визитка узла (Router Info): её вставляют другие в «NetDB» как стартового пира")
+	fmt.Println("Визитка узла (Router Info): её вставляют другие в \"NetDB\" как стартового пира")
 	fmt.Println(a + " " + hex.EncodeToString(n.kp.Public))
 }
 

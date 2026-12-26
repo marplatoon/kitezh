@@ -64,7 +64,7 @@ func listenUTLS(addr string) (net.Listener, error) {
 }
 
 func dialUTLS(addr string) (net.Conn, error) {
-	rawConn, err := net.DialTimeout("tcp", addr, dialTimeout)
+	rawConn, err := dialNet(addr, dialTimeout)
 	if err != nil {
 		return nil, err
 	}

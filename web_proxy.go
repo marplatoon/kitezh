@@ -102,7 +102,7 @@ func (w *webServer) apiProxyUpdate(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if w.n.proxy == nil {
-		webError(rw, http.StatusInternalServerError, "прокси не готов: подожди секунду и повтори")
+		webError(rw, http.StatusInternalServerError, "прокси не готов")
 		return
 	}
 	old := w.n.proxy.config()
@@ -143,7 +143,7 @@ func (w *webServer) apiProxyUpdate(rw http.ResponseWriter, r *http.Request) {
 	cand := *base
 	cand.proxy = cur
 	if err := checkConfig(&cand); err != nil {
-		webError(rw, http.StatusBadRequest, "так нельзя: "+err.Error())
+		webError(rw, http.StatusBadRequest, "ошибка: "+err.Error())
 		return
 	}
 

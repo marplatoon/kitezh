@@ -73,7 +73,7 @@ func (n *node) hsJoin(d *hsDescriptor, pt hsPoint, hopsN int) (*clientCircuit, e
 	if hopsN > 1 {
 		mids, err := pickHops(n.peerTable(), hopsN-1, relay.addr)
 		if err != nil {
-			return nil, errors.New("мало пиров для туннеля такой длины: добавь стартовых пиров во вкладке «NetDB» или подожди, пока узел найдёт других")
+			return nil, errors.New("мало пиров для туннеля такой длины во вкладке \"NetDB\" или подожди, пока узел найдёт других")
 		}
 		hops = mids
 	}

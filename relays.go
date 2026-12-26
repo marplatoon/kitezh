@@ -14,8 +14,8 @@ import (
 const chainTimeout = 30 * time.Second
 
 type relayHop struct {
-	addr	string
-	key	[]byte
+	addr string
+	key  []byte
 }
 
 func parseRelaysFile(path string) ([]relayHop, error) {
@@ -55,27 +55,43 @@ func parseRelaysFile(path string) ([]relayHop, error) {
 	return hops, nil
 }
 
+func hopGroup(addr string) string {
+	ap, err := netip.ParseAddrPort(addr)
+	if err != nil {
+		return addr
+	}
+	a := ap.Addr().Unmap()
+	if a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() {
+		return ap.String()
+	}
+	return subnetKey(addr)
+}
+
 func pickHops(table []relayHop, n int, target string) ([]relayHop, error) {
-	tAP, tErr := netip.ParseAddrPort(target)
-
-	var pool []relayHop
-	for _, p := range table {
-		if tErr == nil && p.addr == tAP.String() {
-			continue
-		}
-		pool = append(pool, p)
-	}
-	if len(pool) < n {
-		return nil, fmt.Errorf("в таблице %d подходящих пиров, а нужно %d: добавь стартовых пиров во вкладке «NetDB»", len(pool), n)
+	used := map[string]bool{}
+	if tAP, err := netip.ParseAddrPort(target); err == nil {
+		used[hopGroup(tAP.String())] = true
 	}
 
-	for i := 0; i < n; i++ {
+	pool := append([]relayHop(nil), table...)
+	out := make([]relayHop, 0, n)
+	for i := 0; i < len(pool) && len(out) < n; i++ {
 		j, err := rand.Int(rand.Reader, big.NewInt(int64(len(pool)-i)))
 		if err != nil {
 			return nil, err
 		}
 		k := i + int(j.Int64())
 		pool[i], pool[k] = pool[k], pool[i]
+
+		group := hopGroup(pool[i].addr)
+		if used[group] {
+			continue
+		}
+		used[group] = true
+		out = append(out, pool[i])
 	}
-	return pool[:n], nil
+	if len(out) < n {
+		return nil, fmt.Errorf("пиров в разных подсетях %d, а нужно %d во вкладке \"NetDB\"", len(out), n)
+	}
+	return out, nil
 }

@@ -82,7 +82,7 @@ func splitSvcID(id string) (string, int, bool) {
 func normalizeServiceLocal(v string) (string, error) {
 	v = strings.TrimSpace(v)
 	if v == "" {
-		return "", errors.New("Укажи, куда вести соединения: порт (например 8000) или ip:порт.")
+		return "", errors.New("Не задана цель (host:port).")
 	}
 	if n, err := strconv.Atoi(v); err == nil {
 		if n < 1 || n > 65535 {
@@ -92,10 +92,10 @@ func normalizeServiceLocal(v string) (string, error) {
 	}
 	ap, err := netip.ParseAddrPort(v)
 	if err != nil {
-		return "", errors.New("«" + v + "» не похоже на порт или ip:порт. Пример: 8000 или 192.168.1.5:8000.")
+		return "", errors.New("\"" + v + "\" не похоже на порт или ip:порт. Пример: 8000 или 192.168.1.5:8000.")
 	}
 	if ap.Addr().IsUnspecified() || ap.Port() == 0 {
-		return "", errors.New("Адрес «" + v + "» не подходит. Для сервиса на этом компьютере напиши просто порт, например 8000.")
+		return "", errors.New("Адрес \"" + v + "\" не подходит.")
 	}
 	return ap.String(), nil
 }
@@ -142,7 +142,7 @@ func (w *webServer) apiServices(rw http.ResponseWriter, r *http.Request) {
 			v.Full = addrs[key] + ":" + strconv.Itoa(s.port)
 		case errors.Is(err, fs.ErrNotExist):
 			v.State = "error"
-			v.StateText = "ошибка: нет файла " + key + " рядом с node.conf. Положи его обратно или удали этот туннель"
+			v.StateText = "ошибка: нет файла " + key + " рядом с node.conf"
 		default:
 			v.State = "error"
 			v.StateText = "ошибка: файл " + key + " не читается"
@@ -182,7 +182,7 @@ func (w *webServer) apiServicesAdd(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Port < 0 || req.Port > 65535 {
-		webError(rw, http.StatusBadRequest, "Порт на адресе должен быть числом от 1 до 65535 (или оставь поле пустым).")
+		webError(rw, http.StatusBadRequest, "Порт на адресе должен быть числом от 1 до 65535.")
 		return
 	}
 	if msg := checkSvcParams(req.Hops, req.Points); msg != "" {
@@ -210,7 +210,7 @@ func (w *webServer) apiServicesAdd(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(base.services) >= maxServices {
-		webError(rw, http.StatusBadRequest, "Серверных туннелей уже "+strconv.Itoa(maxServices)+", это предел. Удали ненужный.")
+		webError(rw, http.StatusBadRequest, "Серверных туннелей уже "+strconv.Itoa(maxServices)+", это предел.")
 		return
 	}
 	keys := map[string]bool{}
@@ -223,7 +223,7 @@ func (w *webServer) apiServicesAdd(rw http.ResponseWriter, r *http.Request) {
 	var sk *serviceKeys
 	if existing {
 		if !keys[key] {
-			webError(rw, http.StatusBadRequest, "Адреса из файла "+key+" нет в списке. Обнови страницу.")
+			webError(rw, http.StatusBadRequest, "Адреса из файла "+key+" нет в списке.")
 			return
 		}
 		used := map[int]bool{}
@@ -243,7 +243,7 @@ func (w *webServer) apiServicesAdd(rw http.ResponseWriter, r *http.Request) {
 				return
 			}
 		} else if used[port] {
-			webError(rw, http.StatusBadRequest, "Порт "+strconv.Itoa(port)+" на этом адресе уже занят. Выбери другой или оставь поле пустым.")
+			webError(rw, http.StatusBadRequest, "Порт "+strconv.Itoa(port)+" на этом адресе уже занят.")
 			return
 		}
 		sk, err = loadService(w.keyFile(key))
@@ -253,7 +253,7 @@ func (w *webServer) apiServicesAdd(rw http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		if len(keys) >= maxServiceKeys {
-			webError(rw, http.StatusBadRequest, "Адресов уже "+strconv.Itoa(maxServiceKeys)+", это предел. Удали ненужный туннель или повесь порт на существующий адрес.")
+			webError(rw, http.StatusBadRequest, "Адресов уже "+strconv.Itoa(maxServiceKeys)+", это предел.")
 			return
 		}
 		if req.Hops == 0 {
@@ -281,12 +281,12 @@ func (w *webServer) apiServicesAdd(rw http.ResponseWriter, r *http.Request) {
 			break
 		}
 		if key == "" {
-			webError(rw, http.StatusInternalServerError, "Не нашлось свободного имени для файла ключа. Убери ненужные service-N.key рядом с node.conf.")
+			webError(rw, http.StatusInternalServerError, "Не нашлось свободного имени для файла ключа.")
 			return
 		}
 		sk, err = loadOrCreateService(w.keyFile(key))
 		if err != nil {
-			webError(rw, http.StatusInternalServerError, "Файл ключа "+key+" не создался: "+err.Error()+". Проверь, что в папке с node.conf можно создавать файлы.")
+			webError(rw, http.StatusInternalServerError, "Файл ключа "+key+" не создался: "+err.Error()+".")
 			return
 		}
 	}
@@ -309,7 +309,7 @@ func (w *webServer) apiServicesAdd(rw http.ResponseWriter, r *http.Request) {
 	addr := hsAddress(sk.edPub)
 	res := map[string]any{"ok": true, "id": key + ":" + strconv.Itoa(port), "port": port, "address": addr, "key": key}
 	if ap, err := netip.ParseAddrPort(local); err == nil && !ap.Addr().IsLoopback() {
-		res["warn"] = "Сервис на другой машине (" + local + "): убедись, что ей можно доверять и что соединение до неё безопасно."
+		res["warn"] = "Сервис на другой машине (" + local + ")"
 	}
 	webJSON(rw, http.StatusOK, res)
 }
@@ -328,7 +328,7 @@ func (w *webServer) apiServicesRemove(rw http.ResponseWriter, r *http.Request) {
 	}
 	key, port, ok := splitSvcID(req.ID)
 	if !ok {
-		webError(rw, http.StatusBadRequest, "Не понял, какой туннель убрать: id должен быть вида service-2.key:80.")
+		webError(rw, http.StatusBadRequest, "Неверный id туннеля: id должен быть вида service-2.key:80.")
 		return
 	}
 	w.mu.Lock()
@@ -356,7 +356,7 @@ func (w *webServer) apiServicesRemove(rw http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		if errors.Is(err, errNoService) {
-			webError(rw, http.StatusBadRequest, "Серверного туннеля "+req.ID+" нет. Обнови страницу.")
+			webError(rw, http.StatusBadRequest, "Серверного туннеля "+req.ID+" нет.")
 		} else {
 			webError(rw, http.StatusInternalServerError, "Не удалось убрать туннель: "+err.Error())
 		}
@@ -381,7 +381,7 @@ func (w *webServer) apiServicesUpdate(rw http.ResponseWriter, r *http.Request) {
 	}
 	key, port, ok := splitSvcID(req.ID)
 	if !ok {
-		webError(rw, http.StatusBadRequest, "Не понял, какой туннель менять: id должен быть вида service-2.key:80.")
+		webError(rw, http.StatusBadRequest, "Неверный id туннеля: id должен быть вида service-2.key:80.")
 		return
 	}
 	if req.Hops < 1 || req.Hops > 6 {
@@ -417,7 +417,7 @@ func (w *webServer) apiServicesUpdate(rw http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		if errors.Is(err, errNoService) {
-			webError(rw, http.StatusBadRequest, "Серверного туннеля "+req.ID+" нет. Обнови страницу.")
+			webError(rw, http.StatusBadRequest, "Серверного туннеля "+req.ID+" нет.")
 		} else {
 			webError(rw, http.StatusInternalServerError, "Настройка не сохранилась: "+err.Error())
 		}

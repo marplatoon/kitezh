@@ -136,11 +136,11 @@ func (w *webServer) apiTunnelsAdd(rw http.ResponseWriter, r *http.Request) {
 	}
 	addr := strings.TrimSpace(req.Address)
 	if addr == "" {
-		webError(rw, http.StatusBadRequest, "Впиши адрес сервиса, например xxxxxxxx.b32.kitezh:80. Его даёт владелец сервиса.")
+		webError(rw, http.StatusBadRequest, "Не задан адрес (b32).")
 		return
 	}
 	if _, _, err := splitTunnelAddr(addr); err != nil {
-		webError(rw, http.StatusBadRequest, "Адрес не подошёл: "+err.Error()+". Проверь, что скопировал его целиком.")
+		webError(rw, http.StatusBadRequest, "Адрес не подошёл: "+err.Error()+".")
 		return
 	}
 	if req.Hops == 0 {
@@ -171,7 +171,7 @@ func (w *webServer) apiTunnelsAdd(rw http.ResponseWriter, r *http.Request) {
 	}
 	for _, x := range w.cfgsLocked() {
 		if x.local == t.local {
-			webError(rw, http.StatusBadRequest, "Локальный порт "+t.local+" уже занят другим туннелем. Выбери другой или оставь поле пустым.")
+			webError(rw, http.StatusBadRequest, "Локальный порт "+t.local+" уже занят другим туннелем.")
 			return
 		}
 	}
@@ -290,7 +290,7 @@ func (w *webServer) apiTunnelsUpdate(rw http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		if errors.Is(err, errNoTunnel) {
-			webError(rw, http.StatusBadRequest, "Туннеля "+req.Local+" нет в конфиге. Обнови страницу.")
+			webError(rw, http.StatusBadRequest, "Туннеля "+req.Local+" нет в конфиге.")
 		} else {
 			webError(rw, http.StatusInternalServerError, "Настройка не сохранилась: "+err.Error())
 		}

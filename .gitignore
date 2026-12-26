@@ -4,5 +4,14 @@ keys/*
 keysfoldertest/
 relays.txt
 peers.txt
-node.conf
 *.exe
+*.7z
+*.zip
+*.tar.gz
+*.tar
+*.tar.bz2
+*.tar.xz
+*.log
+*.bak
+*.tmp
+*.conf

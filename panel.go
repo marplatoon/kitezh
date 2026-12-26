@@ -13,14 +13,14 @@ import (
 )
 
 const (
-	panelConfPath	= "node.conf"
-	logKeep		= 500
-	peerShow	= 30
+	panelConfPath = "node.conf"
+	logKeep       = 500
+	peerShow      = 30
 )
 
 type logRing struct {
-	mu	sync.Mutex
-	lines	[]string
+	mu    sync.Mutex
+	lines []string
 }
 
 func (l *logRing) add(s string) {
@@ -109,8 +109,13 @@ func runPanel() {
 		say("Веб-панель выключена (web off в %s). Узел работает без управления.", abs)
 	default:
 		say("Веб-панель: http://%s/", addr)
+		if !restarted() {
+			if err := openBrowser("http://" + addr + "/"); err != nil {
+				say("Браузер не открылся, зайди по адресу вручную: %v", err)
+			}
+		}
 	}
-	say("Остановить узел: Ctrl+C или кнопка «Выключить узел» в веб-панели.")
+	say("Остановить узел: Ctrl+C или кнопка \"Выключить узел\" в веб-панели.")
 	select {}
 }
 
@@ -171,7 +176,7 @@ func bootNode(conf string) (*node, string, error) {
 		}
 	}
 	if len(n.bootstrapList()) == 0 {
-		fmt.Println("Список пиров пуст. Добавь хотя бы одного в веб-панели: раздел «NetDB».")
+		fmt.Println("Список пиров пуст. Добавь хотя бы одного в веб-панели: раздел \"NetDB\".")
 	}
 	return n, abs, nil
 }
